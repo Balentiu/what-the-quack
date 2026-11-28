@@ -14,10 +14,12 @@ func show_game_over() -> void:
 	get_tree().paused = true
 
 func _on_retry_pressed() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 func _on_main_menu_pressed() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = false
 	if ResourceLoader.exists("res://scenes/main_menu.tscn"):
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")

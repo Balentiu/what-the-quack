@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" uid="uid://bmmbthok6jw6c" path="res://scenes/player.tscn" id="1_la2p1"]
 [ext_resource type="PackedScene" uid="uid://dvjxcgny3hqy1" path="res://scenes/enemy_spawner.tscn" id="2_jfkrj"]
 [ext_resource type="PackedScene" uid="uid://hru3asv4rvkd" path="res://scenes/game_over_ui.tscn" id="4_fdi2p"]
+[ext_resource type="PackedScene" uid="uid://dp2wqnfh85v7h" path="res://scenes/hud.tscn" id="5_4d64c"]
 
 [node name="PondArena" type="Node2D" unique_id=1354731392]
 
@@ -13,5 +14,7 @@ texture = ExtResource("1_hi5ja")
 [node name="EnemySpawner" parent="." unique_id=1452660593 instance=ExtResource("2_jfkrj")]
 
 [node name="Player" parent="." unique_id=65888630 instance=ExtResource("1_la2p1")]
+
+[node name="HUD" parent="." unique_id=1606258531 instance=ExtResource("5_4d64c")]
 
 [node name="GameOverUI" parent="." unique_id=1820479285 groups=["game_over_ui"] instance=ExtResource("4_fdi2p")]

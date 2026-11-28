@@ -4,9 +4,15 @@ extends CharacterBody2D
 @export var speed: float = 500.0
 @export var max_hp: float = 100.0
 @export var invuln_time: float = 0.6
+@export var xp_to_next_level: int = 30
 
+var current_xp: int = 0
+var level: int = 1
 var current_hp: float
 var is_invulnerable: bool = false
+
+signal hp_changed(current: float, max_val: float)
+signal xp_changed(current_xp: int, xp_to_next: int, level: int)
 
 @export_group("Up-Down Animation")
 @export var idle_bounce_speed: float = 7.0
@@ -15,8 +21,6 @@ var is_invulnerable: bool = false
 @export var move_squash: float = 0.3
 @export var jump_height: float = 9.0
 @export var leg_swing_amount: float = 12.0
-
-
 
 var anim_time: float = 0.0
 var current_facing: float = 1.0
@@ -35,6 +39,8 @@ func _ready() -> void:
 	current_hp = max_hp
 	add_to_group("player")
 	visuals.rotation = 0.0
+	hp_changed.emit(current_hp, max_hp)
+	xp_changed.emit(current_xp, xp_to_next_level, level)
 
 func _physics_process(delta: float) -> void:
 	var direction := Input.get_vector("move_left", "move_right", "move_up", "move_down")
@@ -82,6 +88,7 @@ func take_damage(amount: float) -> void:
 		return
 		
 	current_hp = max(current_hp - amount, 0.0)
+	hp_changed.emit(current_hp, max_hp)
 	is_invulnerable = true
 	
 	modulate = Color(1.0, 0.4, 0.4, 1.0)
@@ -100,3 +107,11 @@ func _die() -> void:
 		game_over_ui.show_game_over()
 	else:
 		get_tree().reload_current_scene()
+		
+func gain_xp(amount: int) -> void:
+	current_xp += amount
+	while current_xp >= xp_to_next_level:
+		current_xp -= xp_to_next_level
+		level += 1
+		xp_to_next_level = int(round(xp_to_next_level * 1.25))
+	xp_changed.emit(current_xp, xp_to_next_level, level)

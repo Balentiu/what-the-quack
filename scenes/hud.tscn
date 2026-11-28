@@ -1,0 +1,56 @@
+[gd_scene format=3 uid="uid://dp2wqnfh85v7h"]
+
+[ext_resource type="Script" uid="uid://cmtdb0w27e7sp" path="res://scripts/hud.gd" id="1_ahhtf"]
+
+[node name="HUD" type="CanvasLayer" unique_id=1606258531]
+script = ExtResource("1_ahhtf")
+
+[node name="HUDRoot" type="Control" parent="." unique_id=1834350738]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="TopLeftBox" type="VBoxContainer" parent="HUDRoot" unique_id=1577565630]
+layout_mode = 1
+offset_right = 610.0
+offset_bottom = 282.0
+offset_transform_enabled = true
+offset_transform_position = Vector2(20, 20)
+
+[node name="HPBar" type="ProgressBar" parent="HUDRoot/TopLeftBox" unique_id=1830552110]
+custom_minimum_size = Vector2(220, 24)
+layout_mode = 2
+value = 100.0
+
+[node name="HPLabel" type="Label" parent="HUDRoot/TopLeftBox" unique_id=277785615]
+layout_mode = 2
+text = "HP: 100 / 100"
+
+[node name="XPBar" type="ProgressBar" parent="HUDRoot/TopLeftBox" unique_id=1158099088]
+custom_minimum_size = Vector2(220, 16)
+layout_mode = 2
+max_value = 30.0
+
+[node name="LevelLabel" type="Label" parent="HUDRoot/TopLeftBox" unique_id=410914071]
+layout_mode = 2
+text = "LV. 1
+"
+
+[node name="TopRightBox" type="VBoxContainer" parent="HUDRoot" unique_id=126483699]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -60.0
+offset_top = 20.0
+offset_right = -20.0
+offset_bottom = 60.0
+grow_horizontal = 0
+offset_transform_enabled = true
+
+[node name="WaveLabel" type="Label" parent="HUDRoot/TopRightBox" unique_id=292421519]
+layout_mode = 2
+text = "Wave 1 | 20s"

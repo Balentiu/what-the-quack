@@ -1,0 +1,20 @@
+[gd_scene format=3 uid="uid://b0g13i5bf0h7n"]
+
+[ext_resource type="Script" uid="uid://bent5j7cavn5h" path="res://scripts/xp_crumb.gd" id="1_34528"]
+[ext_resource type="Texture2D" uid="uid://bfandtv02pafv" path="res://assets/xp_crumb.png" id="2_1a2i2"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_0eb53"]
+radius = 16.0
+
+[node name="XpCrumb" type="Area2D" unique_id=455644750]
+script = ExtResource("1_34528")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=299781219]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1378209976]
+shape = SubResource("CircleShape2D_0eb53")
+
+[node name="XpCrumb" type="Sprite2D" parent="." unique_id=847841711]
+position = Vector2(1.9073486e-06, 1.9073486e-06)
+scale = Vector2(2.1562498, 2.15625)
+texture = ExtResource("2_1a2i2")

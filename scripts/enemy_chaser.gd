@@ -3,6 +3,7 @@ extends CharacterBody2D
 @export var speed: float = 180.0
 @export var max_hp: float = 30.0
 @export var contact_damage: float = 10.0
+@export var xp_crumb_scene: PackedScene
 
 var current_hp: float
 var player: Node2D = null
@@ -44,6 +45,10 @@ func _physics_process(delta: float) -> void:
 func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO) -> void:
 	current_hp -= amount
 	knockback_velocity = knockback_dir * 350.0
-	
+
 	if current_hp <= 0:
+		if xp_crumb_scene != null:
+			var crumb = xp_crumb_scene.instantiate()
+			crumb.global_position = global_position
+			get_tree().current_scene.call_deferred("add_child", crumb)
 		queue_free()

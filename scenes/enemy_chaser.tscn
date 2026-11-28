@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://bw0dr7p5mbvm2"]
 
 [ext_resource type="Script" uid="uid://cwwfkogdjjliy" path="res://scripts/enemy_chaser.gd" id="1_x7y0m"]
+[ext_resource type="PackedScene" uid="uid://b0g13i5bf0h7n" path="res://scenes/xp_crumb.tscn" id="2_3ddd7"]
 [ext_resource type="Texture2D" uid="uid://c4o2xkx5mftjq" path="res://icon.svg" id="2_wuvmb"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_0eb53"]
@@ -8,6 +9,7 @@ radius = 87.005745
 
 [node name="EnemyChaser" type="CharacterBody2D" unique_id=1882490511]
 script = ExtResource("1_x7y0m")
+xp_crumb_scene = ExtResource("2_3ddd7")
 
 [node name="Visuals" type="Sprite2D" parent="." unique_id=705549250]
 modulate = Color(2.3422987, 0, 0.33730954, 1)
