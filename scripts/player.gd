@@ -3,7 +3,10 @@ extends CharacterBody2D
 @export_group("Movement Stats")
 @export var speed: float = 500.0
 @export var max_hp: float = 100.0
-var current_hp: float = 100.0
+@export var invuln_time: float = 0.6
+
+var current_hp: float
+var is_invulnerable: bool = false
 
 @export_group("Up-Down Animation")
 @export var idle_bounce_speed: float = 7.0
@@ -73,3 +76,27 @@ func equip_cosmetics(skin_tex: Texture2D, hat_tex: Texture2D, acc_tex: Texture2D
 		duck_body.texture = skin_tex
 	hat_slot.texture = hat_tex
 	accessory_slot.texture = acc_tex
+
+func take_damage(amount: float) -> void:
+	if is_invulnerable or current_hp <= 0.0:
+		return
+		
+	current_hp = max(current_hp - amount, 0.0)
+	is_invulnerable = true
+	
+	modulate = Color(1.0, 0.4, 0.4, 1.0)
+	var flash_tween = create_tween()
+	flash_tween.tween_property(self, "modulate", Color.WHITE, 0.2)
+	
+	var timer = get_tree().create_timer(invuln_time)
+	timer.timeout.connect(func(): is_invulnerable = false)
+	
+	if current_hp <= 0.0:
+		_die()
+
+func _die() -> void:
+	var game_over_ui = get_tree().get_first_node_in_group("game_over_ui")
+	if game_over_ui and game_over_ui.has_method("show_game_over"):
+		game_over_ui.show_game_over()
+	else:
+		get_tree().reload_current_scene()

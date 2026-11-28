@@ -2,6 +2,7 @@ extends CharacterBody2D
 
 @export var speed: float = 180.0
 @export var max_hp: float = 30.0
+@export var contact_damage: float = 10.0
 
 var current_hp: float
 var player: Node2D = null
@@ -26,6 +27,12 @@ func _physics_process(delta: float) -> void:
 	knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, delta * 800.0)
 	velocity = (direction * speed) + knockback_velocity
 	move_and_slide()
+	
+	for i in range(get_slide_collision_count()):
+		var collision = get_slide_collision(i)
+		var collider = collision.get_collider()
+		if collider and collider.is_in_group("player") and collider.has_method("take_damage"):
+			collider.take_damage(contact_damage)
 	
 	if direction.x != 0:
 		visuals.scale.x = sign(direction.x)
