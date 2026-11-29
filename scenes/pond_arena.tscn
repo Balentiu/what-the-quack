@@ -5,16 +5,53 @@
 [ext_resource type="PackedScene" uid="uid://dvjxcgny3hqy1" path="res://scenes/enemy_spawner.tscn" id="2_jfkrj"]
 [ext_resource type="PackedScene" uid="uid://hru3asv4rvkd" path="res://scenes/game_over_ui.tscn" id="4_fdi2p"]
 [ext_resource type="PackedScene" uid="uid://dp2wqnfh85v7h" path="res://scenes/hud.tscn" id="5_4d64c"]
+[ext_resource type="PackedScene" uid="uid://b7g2g21t2sshv" path="res://scenes/pause_menu.tscn" id="6_blmb7"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_0eb53"]
+size = Vector2(2752, 20)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_vanes"]
+size = Vector2(2752, 20)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_slf6f"]
+size = Vector2(1536, 20)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ithms"]
+size = Vector2(1536, 20)
 
 [node name="PondArena" type="Node2D" unique_id=1354731392]
 
 [node name="WaterBackground" type="Sprite2D" parent="." unique_id=644411971]
+position = Vector2(-24, 0)
 texture = ExtResource("1_hi5ja")
 
 [node name="EnemySpawner" parent="." unique_id=1452660593 instance=ExtResource("2_jfkrj")]
 
 [node name="Player" parent="." unique_id=65888630 instance=ExtResource("1_la2p1")]
 
+[node name="ArenaBounds" type="StaticBody2D" parent="." unique_id=110465569]
+position = Vector2(-24, 0)
+
+[node name="WallTop" type="CollisionShape2D" parent="ArenaBounds" unique_id=1492563867]
+position = Vector2(0, -768)
+shape = SubResource("RectangleShape2D_0eb53")
+
+[node name="WallBottom" type="CollisionShape2D" parent="ArenaBounds" unique_id=1377165831]
+position = Vector2(0, 768)
+shape = SubResource("RectangleShape2D_vanes")
+
+[node name="WallLeft" type="CollisionShape2D" parent="ArenaBounds" unique_id=1472231622]
+position = Vector2(-1376, 0)
+rotation = -1.5707964
+shape = SubResource("RectangleShape2D_slf6f")
+
+[node name="WallRight" type="CollisionShape2D" parent="ArenaBounds" unique_id=1551739395]
+position = Vector2(1376, 0)
+rotation = 1.5707964
+shape = SubResource("RectangleShape2D_ithms")
+
 [node name="HUD" parent="." unique_id=1606258531 instance=ExtResource("5_4d64c")]
 
 [node name="GameOverUI" parent="." unique_id=1820479285 groups=["game_over_ui"] instance=ExtResource("4_fdi2p")]
+
+[node name="PauseMenu" parent="." unique_id=338664936 instance=ExtResource("6_blmb7")]

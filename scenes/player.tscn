@@ -54,7 +54,13 @@ texture = ExtResource("3_dqkch")
 shape = SubResource("CircleShape2D_0eb53")
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=1522541215]
+limit_left = -1450
+limit_top = -800
+limit_right = 1400
+limit_bottom = 850
+limit_smoothed = true
 position_smoothing_enabled = true
+position_smoothing_speed = 10.0
 
 [node name="Weapon" parent="." unique_id=1477185028 instance=ExtResource("7_fjrip")]
 position = Vector2(0, 37)

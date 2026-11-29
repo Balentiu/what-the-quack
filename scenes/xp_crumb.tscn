@@ -16,5 +16,5 @@ shape = SubResource("CircleShape2D_0eb53")
 
 [node name="XpCrumb" type="Sprite2D" parent="." unique_id=847841711]
 position = Vector2(1.9073486e-06, 1.9073486e-06)
-scale = Vector2(2.1562498, 2.15625)
+scale = Vector2(0.5390625, 0.5390626)
 texture = ExtResource("2_1a2i2")
