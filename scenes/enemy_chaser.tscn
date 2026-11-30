@@ -2,18 +2,43 @@
 
 [ext_resource type="Script" uid="uid://cwwfkogdjjliy" path="res://scripts/enemy_chaser.gd" id="1_x7y0m"]
 [ext_resource type="PackedScene" uid="uid://b0g13i5bf0h7n" path="res://scenes/xp_crumb.tscn" id="2_3ddd7"]
-[ext_resource type="Texture2D" uid="uid://c4o2xkx5mftjq" path="res://icon.svg" id="2_wuvmb"]
+[ext_resource type="Texture2D" uid="uid://dldh338milrsn" path="res://assets/wave1_enemy.png" id="3_wuvmb"]
+[ext_resource type="PackedScene" uid="uid://1dobfao64ioc" path="res://scenes/coin.tscn" id="3_xdwg6"]
+[ext_resource type="Texture2D" uid="uid://c5m44jtkiy0gv" path="res://assets/death_blood.png" id="4_3ddd7"]
 
-[sub_resource type="CircleShape2D" id="CircleShape2D_0eb53"]
-radius = 87.005745
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_wuvmb"]
+radius = 29.0
+height = 76.0
+
+[sub_resource type="Curve" id="Curve_0eb53"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2
 
 [node name="EnemyChaser" type="CharacterBody2D" unique_id=1882490511]
 script = ExtResource("1_x7y0m")
 xp_crumb_scene = ExtResource("2_3ddd7")
+coin_scene = ExtResource("3_xdwg6")
 
-[node name="Visuals" type="Sprite2D" parent="." unique_id=705549250]
-modulate = Color(2.3422987, 0, 0.33730954, 1)
-texture = ExtResource("2_wuvmb")
+[node name="Visuals" type="Sprite2D" parent="." unique_id=991975573]
+scale = Vector2(0.6, 0.6)
+texture = ExtResource("3_wuvmb")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1463974578]
-shape = SubResource("CircleShape2D_0eb53")
+rotation = 1.5707964
+shape = SubResource("CapsuleShape2D_wuvmb")
+
+[node name="DeathParticles" type="CPUParticles2D" parent="." unique_id=2118421332]
+emitting = false
+amount = 20
+texture = ExtResource("4_3ddd7")
+lifetime = 0.6
+one_shot = true
+explosiveness = 0.92
+spread = 180.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 110.0
+initial_velocity_max = 220.0
+scale_amount_min = 0.8
+scale_amount_max = 1.2
+scale_amount_curve = SubResource("Curve_0eb53")
+color = Color(0.7320542, 0, 0.11207495, 1)

@@ -8,11 +8,13 @@ extends CharacterBody2D
 
 var current_xp: int = 0
 var level: int = 1
+var coins: int = 0
 var current_hp: float
 var is_invulnerable: bool = false
 
 signal hp_changed(current: float, max_val: float)
 signal xp_changed(current_xp: int, xp_to_next: int, level: int)
+signal coins_changed(new_coins: int)
 
 @export_group("Up-Down Animation")
 @export var idle_bounce_speed: float = 7.0
@@ -115,3 +117,7 @@ func gain_xp(amount: int) -> void:
 		level += 1
 		xp_to_next_level = int(round(xp_to_next_level * 1.25))
 	xp_changed.emit(current_xp, xp_to_next_level, level)
+	
+func gain_coins(amount: int) -> void:
+	coins += amount
+	coins_changed.emit(coins)
