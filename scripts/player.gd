@@ -13,9 +13,9 @@ var pending_level_ups: int = 0
 var coins: int = 0
 var current_hp: float
 var is_invulnerable: bool = false
-
 var max_weapon_slots: int = 6
-var equipped_weapons: Array[Resource] = []
+var equipped_weapons: Array[Dictionary] = []
+var _spawned_weapon_nodes: Array[Node] = []
 
 var stats: Dictionary = {
 	"max_hp": 100.0,
@@ -38,6 +38,7 @@ signal hp_changed(current: float, max_val: float)
 signal xp_changed(current_xp: int, xp_to_next: int, level: int)
 signal coins_changed(new_coins: int)
 signal stats_changed
+signal weapons_changed
 
 @export_group("Up-Down Animation")
 @export var idle_bounce_speed: float = 7.0
@@ -57,6 +58,7 @@ var current_facing: float = 1.0
 @onready var water_trail: GPUParticles2D = $WaterTrail
 @onready var left_foot: Sprite2D = $Visuals/LeftFoot
 @onready var right_foot: Sprite2D = $Visuals/RightFoot
+@onready var weapon_slots_root: Node = get_node_or_null("WeaponSlots")
 var left_foot_start_x: float = 0.0
 var right_foot_start_x: float = 0.0
 
@@ -206,3 +208,63 @@ func modify_stat(stat_key: String, delta_value: float) -> void:
 
 func get_effective_dodge() -> float:
 	return clamp(stats.get("dodge", 0.0), 0.0, 60.0)
+	
+func equip_weapon(weapon_data: Dictionary) -> bool:
+	if equipped_weapons.size() >= max_weapon_slots:
+		return false
+	var entry: Dictionary = weapon_data.duplicate(true)
+	if not entry.has("kind"):
+		entry["kind"] = "weapon"
+	var mods: Dictionary = entry.get("stat_mods", {})
+	if has_method("modify_stat"):
+		for stat_key in mods.keys():
+			modify_stat(str(stat_key), float(mods[stat_key]))
+	equipped_weapons.append(entry)
+	refresh_equipped_weapons()
+	weapons_changed.emit()
+	return true
+	
+func refresh_equipped_weapons() -> void:
+	if weapon_slots_root == null:
+		weapon_slots_root = get_node_or_null("WeaponSlots")
+	if weapon_slots_root == null:
+		return
+
+	for slot_child in weapon_slots_root.get_children():
+		for w_child in slot_child.get_children():
+			w_child.queue_free()
+	_spawned_weapon_nodes.clear()
+
+	var count: int = min(equipped_weapons.size(), weapon_slots_root.get_child_count())
+	for i in range(count):
+		var target_slot: Node = weapon_slots_root.get_child(i)
+		var w_data: Dictionary = equipped_weapons[i]
+		var w_instance: Node = null
+
+		var scene_res = w_data.get("weapon_scene", null)
+		if scene_res is PackedScene:
+			w_instance = (scene_res as PackedScene).instantiate()
+		else:
+			var holder := Node2D.new()
+			var sprite := Sprite2D.new()
+			var tex = w_data.get("texture", null)
+			if tex is Texture2D:
+				sprite.texture = tex
+				var max_dim: float = max(float(tex.get_width()), float(tex.get_height()))
+				if max_dim > 0.0:
+					var target_px: float = 28.0
+					var s: float = target_px / max_dim
+					sprite.scale = Vector2(s, s)
+			holder.add_child(sprite)
+			w_instance = holder
+
+		if w_instance is Node2D:
+			(w_instance as Node2D).position = Vector2.ZERO
+
+		target_slot.add_child(w_instance)
+		_spawned_weapon_nodes.append(w_instance)
+
+		if w_instance.has_method("setup_weapon"):
+			w_instance.setup_weapon(w_data)
+		elif "weapon_data" in w_instance:
+			w_instance.weapon_data = w_data

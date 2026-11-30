@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://77y2q03uqgfg"
-path="res://.godot/imported/watergun.png-b13590c80dd346373fa746d55183742b.ctex"
+path="res://.godot/imported/watergun.png-8c35718913a6bdc61fd0f404a3deefe1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/watergun.png"
-dest_files=["res://.godot/imported/watergun.png-b13590c80dd346373fa746d55183742b.ctex"]
+source_file="res://assets/weapons/watergun.png"
+dest_files=["res://.godot/imported/watergun.png-8c35718913a6bdc61fd0f404a3deefe1.ctex"]
 
 [params]
 

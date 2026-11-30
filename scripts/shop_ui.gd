@@ -52,30 +52,6 @@ const BASE_STATS: Dictionary = {
 
 const SHOP_CATALOG: Array[Dictionary] = [
 	{
-		"kind": "weapon",
-		"name": "Pond Blaster",
-		"base_cost": 18,
-		"weapon_type": "ranged",
-		"base_damage": 12.0,
-		"stat_mods": {"ranged_damage": 1.0, "range": 10.0}
-	},
-	{
-		"kind": "weapon",
-		"name": "Rusty Beak Shiv",
-		"base_cost": 15,
-		"weapon_type": "melee",
-		"base_damage": 15.0,
-		"stat_mods": {"melee_damage": 2.0, "attack_speed": 4.0}
-	},
-	{
-		"kind": "weapon",
-		"name": "Feather Repeater",
-		"base_cost": 22,
-		"weapon_type": "ranged",
-		"base_damage": 9.0,
-		"stat_mods": {"attack_speed": 8.0, "crit_chance": 3.0}
-	},
-	{
 		"kind": "item",
 		"name": "Breadcrust Bandage",
 		"base_cost": 12,
@@ -106,6 +82,97 @@ const SHOP_CATALOG: Array[Dictionary] = [
 		"stat_mods": {"crit_chance": 4.0, "damage": 5.0}
 	}
 ]
+
+func _get_weapon_catalog() -> Array[Dictionary]:
+	var weapon_scene_res: PackedScene = null
+	if ResourceLoader.exists("res://scenes/weapon.tscn"):
+		weapon_scene_res = load("res://scenes/weapon.tscn") as PackedScene
+
+	var watergun_tex: Texture2D = null
+	for p in ["res://assets/weapons/watergun.png", "res://assets/watergun.png"]:
+		if ResourceLoader.exists(p):
+			watergun_tex = load(p) as Texture2D
+			break
+
+	var reed_tex: Texture2D = load("res://assets/weapons/reed_stick.png") as Texture2D if ResourceLoader.exists("res://assets/weapons/reed_stick.png") else null
+	var hammer_tex: Texture2D = load("res://assets/weapons/shell_hammer.png") as Texture2D if ResourceLoader.exists("res://assets/weapons/shell_hammer.png") else null
+	var harpoon_tex: Texture2D = load("res://assets/weapons/pond_harpoon.png") as Texture2D if ResourceLoader.exists("res://assets/weapons/pond_harpoon.png") else null
+
+	return [
+		{
+			"id": "watergun",
+			"kind": "weapon",
+			"name": "Watergun",
+			"weapon_type": "ranged",
+			"role_label": "RANGED",
+			"tier": 1,
+			"base_cost": 15,
+			"base_damage": 12.0,
+			"attack_cooldown": 0.55,
+			"attack_range": 420.0,
+			"weapon_scene": weapon_scene_res,
+			"texture": watergun_tex,
+			"use_watergun_node": true,
+			"stat_mods": {}
+		},
+		{
+			"id": "reed_stick",
+			"kind": "weapon",
+			"name": "Reed Stick",
+			"weapon_type": "melee",
+			"role_label": "MELEE",
+			"tier": 1,
+			"base_cost": 15,
+			"base_damage": 15.0,
+			"attack_cooldown": 0.65,
+			"attack_range": 150.0,
+			"sprite_size": 108.0,
+			"melee_hit_radius": 115.0,
+			"knockback_force": 160.0,
+			"weapon_scene": weapon_scene_res,
+			"texture": reed_tex,
+			"use_watergun_node": false,
+			"stat_mods": {"melee_damage": 1.0}
+		},
+		{
+			"id": "shell_hammer",
+			"kind": "weapon",
+			"name": "Shell Hammer",
+			"weapon_type": "melee",
+			"role_label": "MELEE • HEAVY",
+			"tier": 1,
+			"base_cost": 22,
+			"base_damage": 22.0,
+			"attack_cooldown": 1.05,
+			"attack_range": 145.0,
+			"sprite_size": 108.0,
+			"melee_hit_radius": 130.0,
+			"knockback_force": 320.0,
+			"weapon_scene": weapon_scene_res,
+			"texture": hammer_tex,
+			"use_watergun_node": false,
+			"stat_mods": {"armor": 1.0}
+		},
+		{
+			"id": "pond_harpoon",
+			"kind": "weapon",
+			"name": "Pond Harpoon",
+			"weapon_type": "ranged",
+			"role_label": "RANGED • PIERCE",
+			"tier": 1,
+			"base_cost": 25,
+			"base_damage": 18.0,
+			"attack_cooldown": 0.90,
+			"attack_range": 480.0,
+			"pierce_count": 2,
+			"sprite_size": 108.0,
+			"throw_weapon_sprite": true,
+			"weapon_scene": weapon_scene_res,
+			"texture": harpoon_tex,
+			"use_watergun_node": false,
+			"stat_mods": {"ranged_damage": 1.0}
+		}
+	]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -214,6 +281,10 @@ func _bind_nodes() -> void:
 		if not _player.stats_changed.is_connected(_refresh_stats_panel):
 			_player.stats_changed.connect(_refresh_stats_panel)
 
+	if _player != null and _player.has_signal("weapons_changed"):
+		if not _player.weapons_changed.is_connected(_refresh_weapons):
+			_player.weapons_changed.connect(_refresh_weapons)
+
 func open_shop(wave_number: int = 1) -> void:
 	_bind_nodes()
 	_current_wave = wave_number
@@ -238,7 +309,13 @@ func _get_scaled_price(base_cost: int) -> int:
 	return max(1, int(round(float(base_cost) * wave_mult)))
 
 func _make_random_offer() -> Dictionary:
-	var template: Dictionary = SHOP_CATALOG[randi() % SHOP_CATALOG.size()].duplicate(true)
+	var combined_pool: Array[Dictionary] = []
+	for w in _get_weapon_catalog():
+		combined_pool.append(w)
+	for it in SHOP_CATALOG:
+		combined_pool.append(it)
+
+	var template: Dictionary = combined_pool[randi() % combined_pool.size()].duplicate(true)
 	template["cost"] = _get_scaled_price(int(template.get("base_cost", 10)))
 	return {
 		"locked": false,
@@ -322,6 +399,11 @@ func _refresh_offers() -> void:
 			var mods_text: String = _format_mods(item.get("stat_mods", {}))
 			var kind_tag: String = "[Weapon]" if str(item.get("kind", "")) == "weapon" else "[Item]"
 			buy_btn.text = "%s %s\nCost: %d\n%s" % [kind_tag, str(item.get("name", "Offer")), cost, mods_text]
+
+			var tex = item.get("texture", null)
+			if tex is Texture2D:
+				buy_btn.icon = tex
+				buy_btn.expand_icon = true
 
 			var can_buy: bool = (_player != null) and (current_coins >= cost)
 			if str(item.get("kind", "")) == "weapon" and _is_weapon_inventory_full():
@@ -472,13 +554,19 @@ func _on_buy_slot(slot_index: int) -> void:
 	if not (_player.has_method("spend_coins") and _player.spend_coins(cost)):
 		return
 
-	var mods: Dictionary = item.get("stat_mods", {})
-	if _player.has_method("modify_stat"):
-		for stat_key in mods.keys():
-			_player.modify_stat(str(stat_key), float(mods[stat_key]))
-
-	if kind == "weapon" and ("equipped_weapons" in _player):
-		_player.equipped_weapons.append(item.duplicate(true))
+	if kind == "weapon":
+		if _player.has_method("equip_weapon"):
+			if not _player.equip_weapon(item):
+				if _player.has_method("gain_coins"):
+					_player.gain_coins(cost)
+				return
+		elif "equipped_weapons" in _player:
+			_player.equipped_weapons.append(item.duplicate(true))
+	else:
+		var mods: Dictionary = item.get("stat_mods", {})
+		if _player.has_method("modify_stat"):
+			for stat_key in mods.keys():
+				_player.modify_stat(str(stat_key), float(mods[stat_key]))
 
 	_slots[slot_index]["sold"] = true
 	_slots[slot_index]["locked"] = false

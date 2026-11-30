@@ -6,6 +6,7 @@ signal ready_for_shop(wave_number: int)
 @export var wave_duration: float = 30.0
 @export var pickup_magnet_speed: float = 1100.0
 @export var upgrade_screen_path: NodePath
+@export var starter_weapon_select_path: NodePath
 
 @onready var hp_bar: ProgressBar = $HUDRoot/TopLeftBox/HPBar
 @onready var hp_label: Label = $HUDRoot/TopLeftBox/HPLabel
@@ -16,32 +17,38 @@ signal ready_for_shop(wave_number: int)
 
 var _player: Node = null
 var _upgrade_screen: Node = null
+var _starter_select: Node = null
 var current_wave: int = 1
-var wave_time_left: float = 60.0
-var is_wave_active: bool = true
+var wave_time_left: float = 30.0
+var is_wave_active: bool = false
 var _is_cleaning_wave: bool = false
+var _waiting_for_starter_weapon: bool = false
 var _active_pickups: Array[Node] = []
 
 func _ready() -> void:
 	add_to_group("hud")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	wave_time_left = wave_duration
-	is_wave_active = true
+	is_wave_active = false
 	_try_bind_player()
 	_try_bind_upgrade_screen()
+	_try_bind_starter_select()
 	_update_wave_label()
+	call_deferred("_begin_initial_flow")
 
 func _process(delta: float) -> void:
 	if _player == null or not is_instance_valid(_player):
 		_try_bind_player()
 	if _upgrade_screen == null or not is_instance_valid(_upgrade_screen):
 		_try_bind_upgrade_screen()
+	if _starter_select == null or not is_instance_valid(_starter_select):
+		_try_bind_starter_select()
 
 	if _is_cleaning_wave:
 		_process_pickup_magnet(delta)
 		return
 
-	if get_tree().paused or not is_wave_active:
+	if get_tree().paused or not is_wave_active or _waiting_for_starter_weapon:
 		return
 
 	wave_time_left -= delta
@@ -87,6 +94,51 @@ func _try_bind_upgrade_screen() -> void:
 	_upgrade_screen = screen
 	if screen.has_signal("upgrades_completed") and not screen.upgrades_completed.is_connected(_on_upgrades_completed):
 		screen.upgrades_completed.connect(_on_upgrades_completed)
+
+func _try_bind_starter_select() -> void:
+	var selector: Node = null
+	if starter_weapon_select_path != NodePath():
+		selector = get_node_or_null(starter_weapon_select_path)
+	if selector == null:
+		selector = get_tree().get_first_node_in_group("starter_weapon_select")
+	if selector == null and get_tree().current_scene != null:
+		selector = get_tree().current_scene.find_child("StarterWeaponSelect", true, false)
+
+	if selector == null or not is_instance_valid(selector):
+		return
+
+	_starter_select = selector
+	if selector.has_signal("starter_weapon_chosen") and not selector.starter_weapon_chosen.is_connected(_on_starter_weapon_chosen):
+		selector.starter_weapon_chosen.connect(_on_starter_weapon_chosen)
+
+func _begin_initial_flow() -> void:
+	_try_bind_player()
+	_try_bind_starter_select()
+
+	var needs_starter: bool = false
+	if _player != null and "equipped_weapons" in _player:
+		needs_starter = _player.equipped_weapons.is_empty()
+	else:
+		needs_starter = true
+
+	if needs_starter and _starter_select != null and _starter_select.has_method("open_starter_selection"):
+		_waiting_for_starter_weapon = true
+		is_wave_active = false
+		_starter_select.open_starter_selection(_player)
+	else:
+		_start_first_wave_now()
+
+func _on_starter_weapon_chosen(_weapon_data: Dictionary) -> void:
+	_waiting_for_starter_weapon = false
+	_start_first_wave_now()
+
+func _start_first_wave_now() -> void:
+	current_wave = 1
+	wave_time_left = wave_duration
+	is_wave_active = true
+	_is_cleaning_wave = false
+	get_tree().paused = false
+	_update_wave_label()
 
 func _end_current_wave() -> void:
 	is_wave_active = false

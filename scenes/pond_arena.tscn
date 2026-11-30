@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" uid="uid://b7g2g21t2sshv" path="res://scenes/pause_menu.tscn" id="6_blmb7"]
 [ext_resource type="PackedScene" uid="uid://jc43etc00v18" path="res://scenes/upgrade_screen.tscn" id="7_vxsrg"]
 [ext_resource type="PackedScene" uid="uid://o3ncv3q3ovqw" path="res://scenes/shop_ui.tscn" id="8_mrp4j"]
+[ext_resource type="PackedScene" uid="uid://c0lsxnfmlui4u" path="res://scenes/starter_weapon_select.tscn" id="9_5w5m8"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_0eb53"]
 size = Vector2(2752, 20)
@@ -62,3 +63,5 @@ shape = SubResource("RectangleShape2D_ithms")
 visible = true
 
 [node name="ShopUI" parent="." unique_id=580599276 instance=ExtResource("8_mrp4j")]
+
+[node name="StarterWeaponSelect" parent="." unique_id=2046189648 instance=ExtResource("9_5w5m8")]

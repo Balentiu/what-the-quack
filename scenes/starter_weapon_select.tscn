@@ -1,0 +1,30 @@
+[gd_scene format=3 uid="uid://c0lsxnfmlui4u"]
+
+[ext_resource type="Script" uid="uid://ckxs2tdwatfyy" path="res://scripts/starter_weapon_select.gd" id="1_pu3c7"]
+
+[node name="StarterWeaponSelect" type="CanvasLayer" unique_id=2046189648]
+process_mode = 3
+visible = false
+script = ExtResource("1_pu3c7")
+
+[node name="Background" type="ColorRect" parent="." unique_id=1024051976]
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=92450174]
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="MainVBox" type="VBoxContainer" parent="CenterContainer" unique_id=1575084952]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/MainVBox" unique_id=318713180]
+layout_mode = 2
+text = "CHOOSE YOUR STARTING WEAPON"
+
+[node name="SubtitleLabel" type="Label" parent="CenterContainer/MainVBox" unique_id=1849710815]
+layout_mode = 2
+text = "Pick Ranged or Melee to begin Wave 1"
+
+[node name="HBoxContainer" type="HBoxContainer" parent="CenterContainer/MainVBox" unique_id=1193882136]
+layout_mode = 2

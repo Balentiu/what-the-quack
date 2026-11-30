@@ -7,7 +7,6 @@
 [ext_resource type="Texture2D" uid="uid://eqvlg6iircth" path="res://assets/shadow_duck.png" id="3_smehm"]
 [ext_resource type="Texture2D" uid="uid://dp7r84krqctcf" path="res://assets/left_foot.png" id="3_tuyoq"]
 [ext_resource type="Texture2D" uid="uid://3rflm5s1ks5v" path="res://assets/duck_nolegs.png" id="4_fjrip"]
-[ext_resource type="PackedScene" uid="uid://cs0ae7fr08h56" path="res://scenes/weapon.tscn" id="7_fjrip"]
 
 [sub_resource type="Curve" id="Curve_tuyoq"]
 _data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
@@ -70,9 +69,6 @@ position_smoothing_speed = 10.0
 
 [node name="Slot0" type="Marker2D" parent="WeaponSlots" unique_id=222179625]
 position = Vector2(40, -48)
-
-[node name="Weapon" parent="WeaponSlots/Slot0" unique_id=1477185028 instance=ExtResource("7_fjrip")]
-position = Vector2(10, 0)
 
 [node name="Slot1" type="Marker2D" parent="WeaponSlots" unique_id=571859467]
 position = Vector2(62, 0)
