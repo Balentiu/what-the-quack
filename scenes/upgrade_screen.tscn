@@ -1,0 +1,37 @@
+[gd_scene format=3 uid="uid://jc43etc00v18"]
+
+[ext_resource type="Script" uid="uid://c655jy4v7f6p6" path="res://scripts/upgrade_screen.gd" id="1_mh8j6"]
+
+[node name="UpgradeScreen" type="CanvasLayer" unique_id=1484024611 groups=["upgrade_screen"]]
+process_mode = 3
+visible = false
+script = ExtResource("1_mh8j6")
+
+[node name="Background" type="ColorRect" parent="." unique_id=1933421072]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.933)
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=1856791336]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MainVBox" type="VBoxContainer" parent="CenterContainer" unique_id=674064856]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/MainVBox" unique_id=1596527528]
+layout_mode = 2
+text = "LEVEL UP! Choices left: 1"
+
+[node name="CardsHBox" type="HBoxContainer" parent="CenterContainer/MainVBox" unique_id=815598103]
+layout_mode = 2
+
+[node name="RerollButton" type="Button" parent="CenterContainer/MainVBox" unique_id=1973903970]
+layout_mode = 2
+text = "Reroll (2 coins)"

@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://dp2wqnfh85v7h"]
 
 [ext_resource type="Script" uid="uid://cmtdb0w27e7sp" path="res://scripts/hud.gd" id="1_ahhtf"]
+[ext_resource type="Texture2D" uid="uid://ctevfp66jvcpm" path="res://assets/coin_hud.png" id="2_oo0fn"]
 
 [node name="HUD" type="CanvasLayer" unique_id=1606258531]
 script = ExtResource("1_ahhtf")
@@ -54,3 +55,18 @@ offset_transform_enabled = true
 [node name="WaveLabel" type="Label" parent="HUDRoot/TopRightBox" unique_id=292421519]
 layout_mode = 2
 text = "Wave 1 | 20s"
+
+[node name="HBoxContainer" type="HBoxContainer" parent="HUDRoot/TopRightBox" unique_id=1479562555]
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="TextureRect" type="TextureRect" parent="HUDRoot/TopRightBox/HBoxContainer" unique_id=796440762]
+custom_minimum_size = Vector2(28, 28)
+clip_contents = true
+layout_mode = 2
+texture = ExtResource("2_oo0fn")
+expand_mode = 1
+
+[node name="CoinsLabel" type="Label" parent="HUDRoot/TopRightBox/HBoxContainer" unique_id=1448772324]
+layout_mode = 2
+text = "0"

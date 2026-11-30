@@ -2,7 +2,7 @@ extends Node2D
 
 @export var projectile_scene: PackedScene
 @export var attack_range: float = 400.0
-@export var fire_interval: float = 0.35
+@export var fire_interval: float = 0.6
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var watergun: Node2D = $Watergun

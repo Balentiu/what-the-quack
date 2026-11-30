@@ -6,6 +6,8 @@
 [ext_resource type="PackedScene" uid="uid://hru3asv4rvkd" path="res://scenes/game_over_ui.tscn" id="4_fdi2p"]
 [ext_resource type="PackedScene" uid="uid://dp2wqnfh85v7h" path="res://scenes/hud.tscn" id="5_4d64c"]
 [ext_resource type="PackedScene" uid="uid://b7g2g21t2sshv" path="res://scenes/pause_menu.tscn" id="6_blmb7"]
+[ext_resource type="PackedScene" uid="uid://jc43etc00v18" path="res://scenes/upgrade_screen.tscn" id="7_vxsrg"]
+[ext_resource type="PackedScene" uid="uid://o3ncv3q3ovqw" path="res://scenes/shop_ui.tscn" id="8_mrp4j"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_0eb53"]
 size = Vector2(2752, 20)
@@ -55,3 +57,8 @@ shape = SubResource("RectangleShape2D_ithms")
 [node name="GameOverUI" parent="." unique_id=1820479285 groups=["game_over_ui"] instance=ExtResource("4_fdi2p")]
 
 [node name="PauseMenu" parent="." unique_id=338664936 instance=ExtResource("6_blmb7")]
+
+[node name="UpgradeScreen" parent="." unique_id=1484024611 instance=ExtResource("7_vxsrg")]
+visible = true
+
+[node name="ShopUI" parent="." unique_id=580599276 instance=ExtResource("8_mrp4j")]

@@ -9,6 +9,7 @@ var player: Node2D = null
 func _ready() -> void:
 	player = get_tree().get_first_node_in_group("player") as Node2D
 	body_entered.connect(_on_body_entered)
+	add_to_group("pickups")
 
 func _physics_process(delta: float) -> void:
 	if player == null or not is_instance_valid(player):

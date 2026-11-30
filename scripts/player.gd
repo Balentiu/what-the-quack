@@ -2,19 +2,42 @@ extends CharacterBody2D
 
 @export_group("Movement Stats")
 @export var speed: float = 500.0
+@export var base_speed: float = 500.0
 @export var max_hp: float = 100.0
 @export var invuln_time: float = 0.6
 @export var xp_to_next_level: int = 30
 
 var current_xp: int = 0
 var level: int = 1
+var pending_level_ups: int = 0
 var coins: int = 0
 var current_hp: float
 var is_invulnerable: bool = false
 
+var max_weapon_slots: int = 6
+var equipped_weapons: Array[Resource] = []
+
+var stats: Dictionary = {
+	"max_hp": 100.0,
+	"hp_regen": 0.0,
+	"life_steal": 0.0,
+	"damage": 0.0,
+	"melee_damage": 0.0,
+	"ranged_damage": 0.0,
+	"attack_speed": 0.0,
+	"crit_chance": 0.0,
+	"range": 0.0,
+	"armor": 0.0,
+	"dodge": 0.0,
+	"speed": 0.0
+}
+
+var _regen_timer: float = 0.0
+
 signal hp_changed(current: float, max_val: float)
 signal xp_changed(current_xp: int, xp_to_next: int, level: int)
 signal coins_changed(new_coins: int)
+signal stats_changed
 
 @export_group("Up-Down Animation")
 @export var idle_bounce_speed: float = 7.0
@@ -38,13 +61,19 @@ var left_foot_start_x: float = 0.0
 var right_foot_start_x: float = 0.0
 
 func _ready() -> void:
+	stats["max_hp"] = max_hp
 	current_hp = max_hp
+	speed = base_speed
 	add_to_group("player")
 	visuals.rotation = 0.0
 	hp_changed.emit(current_hp, max_hp)
 	xp_changed.emit(current_xp, xp_to_next_level, level)
+	coins_changed.emit(coins)
+	stats_changed.emit()
 
 func _physics_process(delta: float) -> void:
+	_process_hp_regen(delta)
+
 	var direction := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	velocity = direction * speed
 	move_and_slide()
@@ -79,6 +108,19 @@ func _physics_process(delta: float) -> void:
 			left_foot.position.x = lerp(left_foot.position.x, left_foot_start_x, delta * 15.0)
 			right_foot.position.x = lerp(right_foot.position.x, right_foot_start_x, delta * 15.0)
 
+func _process_hp_regen(delta: float) -> void:
+	var regen: float = stats.get("hp_regen", 0.0)
+	if regen <= 0.0 or current_hp >= max_hp or current_hp <= 0.0:
+		return
+
+	var hp_per_sec: float = 0.20 + max(0.0, regen - 1.0) * 0.089
+	_regen_timer += delta * hp_per_sec
+	if _regen_timer >= 1.0:
+		var heal_amount: float = floor(_regen_timer)
+		_regen_timer -= heal_amount
+		current_hp = min(max_hp, current_hp + heal_amount)
+		hp_changed.emit(current_hp, max_hp)
+
 func equip_cosmetics(skin_tex: Texture2D, hat_tex: Texture2D, acc_tex: Texture2D) -> void:
 	if skin_tex:
 		duck_body.texture = skin_tex
@@ -88,8 +130,16 @@ func equip_cosmetics(skin_tex: Texture2D, hat_tex: Texture2D, acc_tex: Texture2D
 func take_damage(amount: float) -> void:
 	if is_invulnerable or current_hp <= 0.0:
 		return
-		
-	current_hp = max(current_hp - amount, 0.0)
+
+	var dodge_chance: float = clamp(stats.get("dodge", 0.0), 0.0, 60.0)
+	if dodge_chance > 0.0 and randf() * 100.0 < dodge_chance:
+		return
+
+	var armor_val: float = stats.get("armor", 0.0)
+	var mult: float = max(0.1, 1.0 - (armor_val * 0.01))
+	var final_damage: float = max(1.0, amount * mult)
+
+	current_hp = max(current_hp - final_damage, 0.0)
 	hp_changed.emit(current_hp, max_hp)
 	is_invulnerable = true
 	
@@ -109,15 +159,50 @@ func _die() -> void:
 		game_over_ui.show_game_over()
 	else:
 		get_tree().reload_current_scene()
-		
+
 func gain_xp(amount: int) -> void:
 	current_xp += amount
 	while current_xp >= xp_to_next_level:
 		current_xp -= xp_to_next_level
 		level += 1
+		pending_level_ups += 1
 		xp_to_next_level = int(round(xp_to_next_level * 1.25))
 	xp_changed.emit(current_xp, xp_to_next_level, level)
-	
+
 func gain_coins(amount: int) -> void:
 	coins += amount
 	coins_changed.emit(coins)
+
+func spend_coins(amount: int) -> bool:
+	if amount <= 0:
+		return true
+	if coins < amount:
+		return false
+	coins -= amount
+	coins_changed.emit(coins)
+	return true
+
+func modify_stat(stat_key: String, delta_value: float) -> void:
+	if not stats.has(stat_key):
+		return
+
+	stats[stat_key] = float(stats[stat_key]) + delta_value
+
+	match stat_key:
+		"max_hp":
+			var effective_max: float = max(1.0, stats["max_hp"])
+			var diff: float = effective_max - max_hp
+			max_hp = effective_max
+			if diff > 0.0:
+				current_hp = min(max_hp, current_hp + diff)
+			else:
+				current_hp = min(max_hp, current_hp)
+			hp_changed.emit(current_hp, max_hp)
+		"speed":
+			var speed_mult: float = max(0.0, 1.0 + (stats["speed"] / 100.0))
+			speed = base_speed * speed_mult
+
+	stats_changed.emit()
+
+func get_effective_dodge() -> float:
+	return clamp(stats.get("dodge", 0.0), 0.0, 60.0)

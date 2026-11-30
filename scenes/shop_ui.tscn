@@ -1,0 +1,67 @@
+[gd_scene format=3 uid="uid://o3ncv3q3ovqw"]
+
+[ext_resource type="Script" uid="uid://cav32otp3utrl" path="res://scripts/shop_ui.gd" id="1_fs6yy"]
+
+[node name="ShopUI" type="CanvasLayer" unique_id=580599276]
+process_mode = 3
+visible = false
+script = ExtResource("1_fs6yy")
+
+[node name="Background" type="ColorRect" parent="." unique_id=1615705735]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0.19966345, 0.929)
+
+[node name="RootMargin" type="MarginContainer" parent="." unique_id=1312426131]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MainHBox" type="HBoxContainer" parent="RootMargin" unique_id=963127396]
+layout_mode = 2
+
+[node name="LeftVBox" type="VBoxContainer" parent="RootMargin/MainHBox" unique_id=491450663]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="RootMargin/MainHBox/LeftVBox" unique_id=1611738295]
+layout_mode = 2
+text = "SHOP - Wave 1"
+
+[node name="TopBarHBox" type="HBoxContainer" parent="RootMargin/MainHBox/LeftVBox" unique_id=460918348]
+layout_mode = 2
+
+[node name="CoinsLabel" type="Label" parent="RootMargin/MainHBox/LeftVBox/TopBarHBox" unique_id=1705895249]
+layout_mode = 2
+
+[node name="RerollButton" type="Button" parent="RootMargin/MainHBox/LeftVBox/TopBarHBox" unique_id=342750358]
+layout_mode = 2
+
+[node name="GoButton" type="Button" parent="RootMargin/MainHBox/LeftVBox/TopBarHBox" unique_id=515552496]
+layout_mode = 2
+text = "GO"
+
+[node name="OffersGrid" type="GridContainer" parent="RootMargin/MainHBox/LeftVBox" unique_id=1638948099]
+layout_mode = 2
+columns = 2
+
+[node name="WeaponsHeaderLabel" type="Label" parent="RootMargin/MainHBox/LeftVBox" unique_id=947986962]
+layout_mode = 2
+text = "Weapons (0 / 6)"
+
+[node name="WeaponsHBox" type="HBoxContainer" parent="RootMargin/MainHBox/LeftVBox" unique_id=1396845260]
+layout_mode = 2
+
+[node name="StatsPanel" type="PanelContainer" parent="RootMargin/MainHBox" unique_id=1203957215]
+layout_mode = 2
+
+[node name="StatsScroll" type="ScrollContainer" parent="RootMargin/MainHBox/StatsPanel" unique_id=393399657]
+layout_mode = 2
+
+[node name="StatsListVBox" type="VBoxContainer" parent="RootMargin/MainHBox/StatsPanel/StatsScroll" unique_id=1915313216]
+layout_mode = 2
+size_flags_horizontal = 3
