@@ -4,21 +4,72 @@ signal shop_closed
 
 @export var hud_path: NodePath
 @export var shop_ui_group: StringName = &"shop_ui"
+@export var sell_refund_ratio: float = 0.50
 
-@onready var title_label: Label = $RootMargin/MainHBox/LeftVBox/TitleLabel
-@onready var coins_label: Label = $RootMargin/MainHBox/LeftVBox/TopBarHBox/CoinsLabel
-@onready var reroll_button: Button = $RootMargin/MainHBox/LeftVBox/TopBarHBox/RerollButton
-@onready var go_button: Button = $RootMargin/MainHBox/LeftVBox/TopBarHBox/GoButton
-@onready var offers_grid: GridContainer = $RootMargin/MainHBox/LeftVBox/OffersGrid
-@onready var weapons_header_label: Label = $RootMargin/MainHBox/LeftVBox/WeaponsHeaderLabel
-@onready var weapons_hbox: HBoxContainer = $RootMargin/MainHBox/LeftVBox/WeaponsHBox
-@onready var stats_list_vbox: VBoxContainer = $RootMargin/MainHBox/StatsPanel/StatsScroll/StatsListVBox
+@onready var title_label: Label = get_node_or_null("RootMargin/MainHBox/LeftVBox/TitleLabel") as Label
+@onready var coins_label: Label = get_node_or_null("RootMargin/MainHBox/LeftVBox/TopBarHBox/CoinsLabel") as Label
+@onready var reroll_button: Button = get_node_or_null("RootMargin/MainHBox/LeftVBox/TopBarHBox/RerollButton") as Button
+@onready var go_button: Button = get_node_or_null("RootMargin/MainHBox/LeftVBox/TopBarHBox/GoButton") as Button
+@onready var offers_grid: GridContainer = get_node_or_null("RootMargin/MainHBox/LeftVBox/OffersGrid") as GridContainer
+@onready var weapons_header_label: Label = get_node_or_null("RootMargin/MainHBox/LeftVBox/WeaponsHeaderLabel") as Label
+@onready var weapons_hbox: HBoxContainer = get_node_or_null("RootMargin/MainHBox/LeftVBox/WeaponsHBox") as HBoxContainer
+@onready var stats_list_vbox: VBoxContainer = get_node_or_null("RootMargin/MainHBox/StatsPanel/StatsScroll/StatsListVBox") as VBoxContainer
 
 var _player: Node = null
 var _hud: Node = null
 var _current_wave: int = 1
 var _rerolls_used: int = 0
 var _slots: Array[Dictionary] = []
+var _owned_items: Array[Dictionary] = []
+var _category_filter: String = "all"
+var _rarity_filter: String = "all"   
+var _filter_buttons: Dictionary = {}
+var _rarity_filter_buttons: Dictionary = {}
+var _bottom_items_hbox: HBoxContainer = null
+var _bottom_items_header: Label = null
+var _filter_bar: HBoxContainer = null
+var _custom_go_button: Button = null
+
+const RARITY_ORDER: Array[String] = ["common", "uncommon", "rare", "legendary"]
+
+const RARITY_CONFIG: Dictionary = {
+	"common": {
+		"label": "Common",
+		"tier": 1,
+		"border": Color(0.58, 0.62, 0.68, 1.0),
+		"bg": Color(0.13, 0.14, 0.17, 0.96),
+		"text": Color(0.86, 0.89, 0.94, 1.0),
+		"stat_mult": 1.0,
+		"cost_mult": 1.0
+	},
+	"uncommon": {
+		"label": "Uncommon",
+		"tier": 2,
+		"border": Color(0.28, 0.84, 0.44, 1.0),
+		"bg": Color(0.11, 0.18, 0.14, 0.96),
+		"text": Color(0.36, 0.92, 0.52, 1.0),
+		"stat_mult": 1.35,
+		"cost_mult": 1.55
+	},
+	"rare": {
+		"label": "Rare",
+		"tier": 3,
+		"border": Color(0.26, 0.62, 0.98, 1.0),
+		"bg": Color(0.11, 0.15, 0.22, 0.96),
+		"text": Color(0.42, 0.74, 1.0, 1.0),
+		"stat_mult": 1.75,
+		"cost_mult": 2.25
+	},
+	"legendary": {
+		"label": "Legendary",
+		"tier": 4,
+		"border": Color(0.96, 0.34, 0.28, 1.0),
+		"bg": Color(0.21, 0.11, 0.12, 0.96),
+		"text": Color(1.0, 0.46, 0.38, 1.0),
+		"stat_mult": 2.35,
+		"cost_mult": 3.30
+	}
+}
 
 const STAT_LABELS: Array[Dictionary] = [
 	{"key": "max_hp", "label": "Max HP", "unit": ""},
@@ -105,7 +156,6 @@ func _get_weapon_catalog() -> Array[Dictionary]:
 			"name": "Watergun",
 			"weapon_type": "ranged",
 			"role_label": "RANGED",
-			"tier": 1,
 			"base_cost": 15,
 			"base_damage": 12.0,
 			"attack_cooldown": 0.55,
@@ -121,14 +171,13 @@ func _get_weapon_catalog() -> Array[Dictionary]:
 			"name": "Reed Stick",
 			"weapon_type": "melee",
 			"role_label": "MELEE",
-			"tier": 1,
 			"base_cost": 15,
 			"base_damage": 15.0,
 			"attack_cooldown": 0.65,
-			"attack_range": 150.0,
-			"sprite_size": 108.0,
-			"melee_hit_radius": 115.0,
-			"knockback_force": 160.0,
+			"attack_range": 225.0,
+			"sprite_size": 74.0,
+			"melee_hit_radius": 185.0,
+			"knockback_force": 220.0,
 			"weapon_scene": weapon_scene_res,
 			"texture": reed_tex,
 			"use_watergun_node": false,
@@ -140,14 +189,13 @@ func _get_weapon_catalog() -> Array[Dictionary]:
 			"name": "Shell Hammer",
 			"weapon_type": "melee",
 			"role_label": "MELEE • HEAVY",
-			"tier": 1,
 			"base_cost": 22,
 			"base_damage": 22.0,
 			"attack_cooldown": 1.05,
-			"attack_range": 145.0,
-			"sprite_size": 108.0,
-			"melee_hit_radius": 130.0,
-			"knockback_force": 320.0,
+			"attack_range": 225.0,
+			"sprite_size": 74.0,
+			"melee_hit_radius": 195.0,
+			"knockback_force": 360.0,
 			"weapon_scene": weapon_scene_res,
 			"texture": hammer_tex,
 			"use_watergun_node": false,
@@ -159,13 +207,12 @@ func _get_weapon_catalog() -> Array[Dictionary]:
 			"name": "Pond Harpoon",
 			"weapon_type": "ranged",
 			"role_label": "RANGED • PIERCE",
-			"tier": 1,
 			"base_cost": 25,
 			"base_damage": 18.0,
 			"attack_cooldown": 0.90,
 			"attack_range": 480.0,
 			"pierce_count": 2,
-			"sprite_size": 108.0,
+			"sprite_size": 74.0,
 			"throw_weapon_sprite": true,
 			"weapon_scene": weapon_scene_res,
 			"texture": harpoon_tex,
@@ -187,74 +234,223 @@ func _ready() -> void:
 
 	_bind_nodes()
 
+func _make_card_style(bg_col: Color, border_col: Color, radius: int = 8, border_width: int = 2) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(border_width)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	return sb
+
 func _ensure_layout() -> void:
 	var bg := get_node_or_null("Background") as ColorRect
 	if bg:
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bg.color = Color(0.04, 0.08, 0.16, 0.85)
+		bg.color = Color(0.061, 0.07, 0.426, 1.0)
 
 	var margin := get_node_or_null("RootMargin") as MarginContainer
 	if margin:
 		margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		margin.add_theme_constant_override("margin_left", 48)
-		margin.add_theme_constant_override("margin_right", 48)
-		margin.add_theme_constant_override("margin_top", 36)
-		margin.add_theme_constant_override("margin_bottom", 36)
+		margin.add_theme_constant_override("margin_left", 36)
+		margin.add_theme_constant_override("margin_right", 36)
+		margin.add_theme_constant_override("margin_top", 22)
+		margin.add_theme_constant_override("margin_bottom", 28)
 
 	var main_hbox := get_node_or_null("RootMargin/MainHBox") as HBoxContainer
 	if main_hbox:
 		main_hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		main_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		main_hbox.add_theme_constant_override("separation", 32)
+		main_hbox.add_theme_constant_override("separation", 22)
 
 	var left_vbox := get_node_or_null("RootMargin/MainHBox/LeftVBox") as VBoxContainer
 	if left_vbox:
 		left_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		left_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		left_vbox.add_theme_constant_override("separation", 16)
+		left_vbox.add_theme_constant_override("separation", 12)
+		_build_filter_bar(left_vbox)
+		_build_bottom_dock(left_vbox)
 
 	_style_stats_panel()
 
 	if title_label:
-		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		title_label.add_theme_font_size_override("font_size", 24)
 
 	var top_bar := get_node_or_null("RootMargin/MainHBox/LeftVBox/TopBarHBox") as HBoxContainer
 	if top_bar:
-		top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-		top_bar.add_theme_constant_override("separation", 16)
+		top_bar.alignment = BoxContainer.ALIGNMENT_BEGIN
+		top_bar.add_theme_constant_override("separation", 14)
+
+	if go_button:
+		go_button.visible = false
 
 	if offers_grid:
-		offers_grid.columns = 2
+		offers_grid.columns = 4
 		offers_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		offers_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		offers_grid.add_theme_constant_override("h_separation", 16)
-		offers_grid.add_theme_constant_override("v_separation", 16)
+		offers_grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		offers_grid.add_theme_constant_override("h_separation", 12)
+		offers_grid.add_theme_constant_override("v_separation", 12)
 
-	if weapons_header_label:
-		weapons_header_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+func _build_filter_bar(left_vbox: VBoxContainer) -> void:
+	if _filter_bar == null or not is_instance_valid(_filter_bar):
+		_filter_bar = HBoxContainer.new()
+		_filter_bar.name = "FilterBar"
+		_filter_bar.add_theme_constant_override("separation", 8)
+		var insert_idx := 1 if left_vbox.get_child_count() > 1 else left_vbox.get_child_count()
+		left_vbox.add_child(_filter_bar)
+		left_vbox.move_child(_filter_bar, insert_idx)
 
-	if weapons_hbox:
-		weapons_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-		weapons_hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		weapons_hbox.add_theme_constant_override("separation", 10)
+		var cat_defs := [
+			{"id": "all", "text": "All"},
+			{"id": "weapon", "text": "Weapons"},
+			{"id": "item", "text": "Items"}
+		]
+		for d in cat_defs:
+			var b := Button.new()
+			b.text = str(d["text"])
+			b.custom_minimum_size = Vector2(90, 36)
+			b.add_theme_font_size_override("font_size", 14)
+			var filter_id := str(d["id"])
+			b.pressed.connect(func(): _set_category_filter(filter_id))
+			_filter_bar.add_child(b)
+			_filter_buttons[filter_id] = b
+
+		var sep := VSeparator.new()
+		sep.custom_minimum_size = Vector2(10, 0)
+		_filter_bar.add_child(sep)
+
+		var rar_defs := [
+			{"id": "all", "text": "Any Rarity"},
+			{"id": "common", "text": "Common"},
+			{"id": "uncommon", "text": "Uncommon"},
+			{"id": "rare", "text": "Rare"},
+			{"id": "legendary", "text": "Legendary"}
+		]
+		for r in rar_defs:
+			var rb := Button.new()
+			rb.text = str(r["text"])
+			rb.custom_minimum_size = Vector2(96, 36)
+			rb.add_theme_font_size_override("font_size", 14)
+			var rar_id := str(r["id"])
+			rb.pressed.connect(func(): _set_rarity_filter(rar_id))
+			_filter_bar.add_child(rb)
+			_rarity_filter_buttons[rar_id] = rb
+
+	_update_filter_button_styles()
+
+func _set_category_filter(filter_id: String) -> void:
+	_category_filter = filter_id
+	_update_filter_button_styles()
+	_refresh_offers()
+
+func _set_rarity_filter(rar_id: String) -> void:
+	_rarity_filter = rar_id
+	_update_filter_button_styles()
+	_refresh_offers()
+
+func _update_filter_button_styles() -> void:
+	for k in _filter_buttons.keys():
+		var btn := _filter_buttons[k] as Button
+		if btn == null:
+			continue
+		var active := (str(k) == _category_filter)
+		var bg := Color(0.92, 0.92, 0.94, 1.0) if active else Color(0.18, 0.19, 0.22, 0.95)
+		var fg := Color(0.08, 0.09, 0.11, 1.0) if active else Color(0.88, 0.90, 0.93, 1.0)
+		btn.add_theme_stylebox_override("normal", _make_card_style(bg, Color(0.36, 0.38, 0.43, 1.0), 6, 1))
+		btn.add_theme_stylebox_override("hover", _make_card_style(bg.lightened(0.06), Color(0.55, 0.58, 0.65, 1.0), 6, 1))
+		btn.add_theme_color_override("font_color", fg)
+
+	for rk in _rarity_filter_buttons.keys():
+		var rbtn := _rarity_filter_buttons[rk] as Button
+		if rbtn == null:
+			continue
+		var r_key := str(rk)
+		var active := (r_key == _rarity_filter)
+		var accent: Color = RARITY_CONFIG[r_key]["border"] if RARITY_CONFIG.has(r_key) else Color(0.85, 0.87, 0.92, 1.0)
+		var bg := accent if active else Color(0.16, 0.17, 0.20, 0.95)
+		var fg := Color(0.07, 0.08, 0.10, 1.0) if active else accent
+		rbtn.add_theme_stylebox_override("normal", _make_card_style(bg, accent, 6, 1))
+		rbtn.add_theme_stylebox_override("hover", _make_card_style(bg.lightened(0.08), accent, 6, 1))
+		rbtn.add_theme_color_override("font_color", fg)
+
+func _build_bottom_dock(left_vbox: VBoxContainer) -> void:
+	var dock_name := "BottomShopDock"
+	var dock := left_vbox.get_node_or_null(dock_name) as HBoxContainer
+	if dock == null:
+		dock = HBoxContainer.new()
+		dock.name = dock_name
+		dock.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dock.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		dock.add_theme_constant_override("separation", 20)
+		left_vbox.add_child(dock)
+
+		var left_side := VBoxContainer.new()
+		left_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		left_side.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		left_side.add_theme_constant_override("separation", 6)
+
+		_bottom_items_header = Label.new()
+		_bottom_items_header.text = "Items"
+		_bottom_items_header.add_theme_font_size_override("font_size", 20)
+		left_side.add_child(_bottom_items_header)
+
+		_bottom_items_hbox = HBoxContainer.new()
+		_bottom_items_hbox.add_theme_constant_override("separation", 8)
+		left_side.add_child(_bottom_items_hbox)
+		dock.add_child(left_side)
+
+		var right_side := VBoxContainer.new()
+		right_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		right_side.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		right_side.add_theme_constant_override("separation", 6)
+
+		if weapons_header_label != null and weapons_header_label.get_parent() != null:
+			weapons_header_label.get_parent().remove_child(weapons_header_label)
+			weapons_header_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			weapons_header_label.add_theme_font_size_override("font_size", 20)
+			right_side.add_child(weapons_header_label)
+
+		if weapons_hbox != null and weapons_hbox.get_parent() != null:
+			weapons_hbox.get_parent().remove_child(weapons_hbox)
+			weapons_hbox.alignment = BoxContainer.ALIGNMENT_BEGIN
+			weapons_hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			weapons_hbox.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			weapons_hbox.add_theme_constant_override("separation", 8)
+			right_side.add_child(weapons_hbox)
+
+		dock.add_child(right_side)
+
+		var go_wrap := VBoxContainer.new()
+		go_wrap.name = "GoWrap"
+		go_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_custom_go_button = Button.new()
+		_custom_go_button.text = "GO"
+		_custom_go_button.pressed.connect(_on_go_pressed)
+		go_wrap.add_child(_custom_go_button)
+		dock.add_child(go_wrap)
+
+	dock.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	if _custom_go_button != null and is_instance_valid(_custom_go_button):
+		var target_parent: Node = dock.get_node_or_null("GoWrap")
+		if target_parent == null:
+			target_parent = dock
+		if _custom_go_button.get_parent() != target_parent:
+			if _custom_go_button.get_parent() != null:
+				_custom_go_button.get_parent().remove_child(_custom_go_button)
+			target_parent.add_child(_custom_go_button)
+		_custom_go_button.custom_minimum_size = Vector2(145, 52)
+		_custom_go_button.add_theme_font_size_override("font_size", 20)
 
 func _style_stats_panel() -> void:
 	var stats_panel := get_node_or_null("RootMargin/MainHBox/StatsPanel") as PanelContainer
 	if stats_panel:
-		stats_panel.custom_minimum_size = Vector2(300, 0)
+		stats_panel.custom_minimum_size = Vector2(280, 0)
 		stats_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-
-		var panel_style := StyleBoxFlat.new()
-		panel_style.bg_color = Color(0.11, 0.12, 0.14, 0.94)
-		panel_style.border_color = Color(0.24, 0.27, 0.32, 1.0)
-		panel_style.set_border_width_all(1)
-		panel_style.set_corner_radius_all(10)
-		panel_style.content_margin_left = 16
-		panel_style.content_margin_right = 16
-		panel_style.content_margin_top = 14
-		panel_style.content_margin_bottom = 14
-		stats_panel.add_theme_stylebox_override("panel", panel_style)
+		stats_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.11, 0.12, 0.14, 0.96), Color(0.24, 0.27, 0.32, 1.0), 8, 1))
 
 	var stats_scroll := get_node_or_null("RootMargin/MainHBox/StatsPanel/StatsScroll") as ScrollContainer
 	if stats_scroll:
@@ -304,19 +500,76 @@ func _get_reroll_cost() -> int:
 	var first_price: int = int(floor(float(_current_wave) * 0.75)) + increase
 	return first_price + (_rerolls_used * increase)
 
-func _get_scaled_price(base_cost: int) -> int:
+func _roll_rarity_for_wave() -> String:
+	if _rarity_filter != "all" and RARITY_CONFIG.has(_rarity_filter):
+		return _rarity_filter
+
+	var w: int = max(1, _current_wave)
+	var uncommon_w: float = clampf(float(w - 1) * 7.5, 4.0, 42.0)
+	var rare_w: float = clampf(float(max(0, w - 2)) * 4.5, 0.0, 28.0)
+	var legendary_w: float = clampf(float(max(0, w - 4)) * 2.2, 0.0, 14.0)
+	var common_w: float = maxf(16.0, 100.0 - uncommon_w - rare_w - legendary_w)
+
+	var total: float = common_w + uncommon_w + rare_w + legendary_w
+	var roll: float = randf() * total
+
+	if roll < common_w:
+		return "common"
+	roll -= common_w
+	if roll < uncommon_w:
+		return "uncommon"
+	roll -= uncommon_w
+	if roll < rare_w:
+		return "rare"
+	return "legendary"
+
+func _apply_rarity_scaling(item: Dictionary, rarity_key: String) -> Dictionary:
+	var cfg: Dictionary = RARITY_CONFIG.get(rarity_key, RARITY_CONFIG["common"])
+	var stat_mult: float = float(cfg.get("stat_mult", 1.0))
+	var cost_mult: float = float(cfg.get("cost_mult", 1.0))
+
+	item["rarity"] = rarity_key
+	item["tier"] = int(cfg.get("tier", 1))
+
+	if item.has("base_damage"):
+		item["base_damage"] = round(float(item["base_damage"]) * stat_mult)
+
+	if item.has("attack_cooldown") and rarity_key != "common":
+		var cd_bonus: float = 1.0 - (0.04 * float(int(cfg.get("tier", 1)) - 1))
+		item["attack_cooldown"] = maxf(0.15, snappedf(float(item["attack_cooldown"]) * cd_bonus, 0.01))
+
+	var mods: Dictionary = item.get("stat_mods", {}).duplicate(true)
+	for k in mods.keys():
+		var raw_v: float = float(mods[k])
+		var scaled_v: float = raw_v * stat_mult
+		if absf(raw_v) >= 1.0:
+			scaled_v = round(scaled_v) if raw_v > 0.0 else floor(scaled_v)
+		mods[k] = scaled_v
+	item["stat_mods"] = mods
+
 	var wave_mult: float = 1.0 + max(0, _current_wave - 1) * 0.15
-	return max(1, int(round(float(base_cost) * wave_mult)))
+	var base_cost: int = int(item.get("base_cost", 10))
+	item["cost"] = max(1, int(round(float(base_cost) * cost_mult * wave_mult)))
+	return item
 
-func _make_random_offer() -> Dictionary:
-	var combined_pool: Array[Dictionary] = []
-	for w in _get_weapon_catalog():
-		combined_pool.append(w)
-	for it in SHOP_CATALOG:
-		combined_pool.append(it)
+func _make_random_offer(forced_kind: String = "") -> Dictionary:
+	var pool: Array[Dictionary] = []
+	if forced_kind == "weapon":
+		for w in _get_weapon_catalog():
+			pool.append(w)
+	elif forced_kind == "item":
+		for it in SHOP_CATALOG:
+			pool.append(it)
+	else:
+		for w in _get_weapon_catalog():
+			pool.append(w)
+		for it in SHOP_CATALOG:
+			pool.append(it)
 
-	var template: Dictionary = combined_pool[randi() % combined_pool.size()].duplicate(true)
-	template["cost"] = _get_scaled_price(int(template.get("base_cost", 10)))
+	var template: Dictionary = pool[randi() % pool.size()].duplicate(true)
+	var rolled_rarity: String = _roll_rarity_for_wave()
+	template = _apply_rarity_scaling(template, rolled_rarity)
+
 	return {
 		"locked": false,
 		"sold": false,
@@ -324,28 +577,29 @@ func _make_random_offer() -> Dictionary:
 	}
 
 func _roll_unlocked_slots(init_four: bool) -> void:
+	var forced_kind := "" if _category_filter == "all" else _category_filter
 	if init_four or _slots.size() != 4:
 		_slots.clear()
-		for i in range(4):
-			_slots.append(_make_random_offer())
+		for _i in range(4):
+			_slots.append(_make_random_offer(forced_kind))
 		return
 
 	for i in range(4):
 		var slot: Dictionary = _slots[i]
 		if not bool(slot.get("locked", false)):
-			_slots[i] = _make_random_offer()
+			_slots[i] = _make_random_offer(forced_kind)
 
 func _refresh_all() -> void:
 	_ensure_layout()
 	if title_label:
-		title_label.text = "SHOP — Wave %d" % _current_wave
+		title_label.text = "Shop (Wave %d)" % _current_wave
 
 	var current_coins: int = 0
 	if _player != null and "coins" in _player:
 		current_coins = int(_player.coins)
 
 	if coins_label:
-		coins_label.text = "Coins: %d" % current_coins
+		coins_label.text = "%d Coins" % current_coins
 
 	if reroll_button:
 		var r_cost: int = _get_reroll_cost()
@@ -353,6 +607,7 @@ func _refresh_all() -> void:
 		reroll_button.disabled = (_player == null) or (current_coins < r_cost)
 
 	_refresh_offers()
+	_refresh_items_dock()
 	_refresh_weapons()
 	_refresh_stats_panel()
 
@@ -363,64 +618,174 @@ func _refresh_offers() -> void:
 	for child in offers_grid.get_children():
 		child.queue_free()
 
+	offers_grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+
 	var current_coins: int = 0
 	if _player != null and "coins" in _player:
 		current_coins = int(_player.coins)
 
 	for i in range(_slots.size()):
 		var slot: Dictionary = _slots[i]
-		var card := VBoxContainer.new()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		card.add_theme_constant_override("separation", 6)
+		var item: Dictionary = slot.get("item", {})
+		var kind: String = str(item.get("kind", "item"))
+		var rarity_key: String = str(item.get("rarity", "common")).to_lower()
+		var r_cfg: Dictionary = RARITY_CONFIG.get(rarity_key, RARITY_CONFIG["common"])
 
-		var buy_btn := Button.new()
-		buy_btn.custom_minimum_size = Vector2(200, 115)
-		buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		buy_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		buy_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		buy_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if _category_filter != "all" and kind != _category_filter:
+			continue
+		if _rarity_filter != "all" and rarity_key != _rarity_filter:
+			continue
+
+		var card_col := VBoxContainer.new()
+		card_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card_col.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		card_col.add_theme_constant_override("separation", 6)
+
+		var panel := PanelContainer.new()
+		panel.custom_minimum_size = Vector2(0, 225)
+		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		panel.add_theme_stylebox_override(
+			"panel",
+			_make_card_style(r_cfg["bg"], r_cfg["border"], 8, 2)
+		)
+
+		var inner := VBoxContainer.new()
+		inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		inner.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		inner.add_theme_constant_override("separation", 8)
+		panel.add_child(inner)
+
+		var is_sold: bool = bool(slot.get("sold", false))
+		var is_locked: bool = bool(slot.get("locked", false))
+
+		if is_sold:
+			var sold_lbl := Label.new()
+			sold_lbl.text = "SOLD"
+			sold_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			sold_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			sold_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			sold_lbl.add_theme_font_size_override("font_size", 22)
+			inner.add_child(sold_lbl)
+		else:
+			var header_row := HBoxContainer.new()
+			header_row.add_theme_constant_override("separation", 10)
+
+			var tex = item.get("texture", null)
+			if tex is Texture2D:
+				var icon_rect := TextureRect.new()
+				icon_rect.texture = tex
+				icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				icon_rect.custom_minimum_size = Vector2(88, 88)
+				header_row.add_child(icon_rect)
+
+			var title_col := VBoxContainer.new()
+			title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			title_col.add_theme_constant_override("separation", 2)
+
+			var name_lbl := Label.new()
+			name_lbl.text = str(item.get("name", "Offer"))
+			name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			name_lbl.add_theme_font_size_override("font_size", 20)
+			name_lbl.add_theme_color_override("font_color", r_cfg["text"])
+			title_col.add_child(name_lbl)
+
+			var type_lbl := Label.new()
+			var kind_txt := "Weapon" if kind == "weapon" else "Item"
+			type_lbl.text = "%s • %s" % [str(r_cfg["label"]), kind_txt]
+			type_lbl.add_theme_font_size_override("font_size", 15)
+			type_lbl.add_theme_color_override("font_color", r_cfg["border"])
+			title_col.add_child(type_lbl)
+
+			header_row.add_child(title_col)
+			inner.add_child(header_row)
+
+			var stats_text := _format_offer_details(item)
+			var stats_lbl := Label.new()
+			stats_lbl.text = stats_text
+			stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			stats_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			stats_lbl.add_theme_font_size_override("font_size", 17)
+			stats_lbl.add_theme_color_override("font_color", Color(0.45, 0.86, 0.52, 1.0))
+			inner.add_child(stats_lbl)
+
+			var cost: int = int(item.get("cost", 10))
+			var buy_btn := Button.new()
+			buy_btn.custom_minimum_size = Vector2(0, 42)
+			buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			buy_btn.add_theme_font_size_override("font_size", 19)
+
+			var can_buy: bool = (_player != null) and (current_coins >= cost)
+			if kind == "weapon" and _is_weapon_inventory_full():
+				can_buy = false
+				buy_btn.text = "%d (Full)" % cost
+			else:
+				buy_btn.text = "%d" % cost
+
+			buy_btn.disabled = not can_buy
+			var idx: int = i
+			buy_btn.pressed.connect(func(): _on_buy_slot(idx))
+			inner.add_child(buy_btn)
 
 		var lock_btn := Button.new()
 		lock_btn.custom_minimum_size = Vector2(0, 34)
 		lock_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-		var is_sold: bool = bool(slot.get("sold", false))
-		var is_locked: bool = bool(slot.get("locked", false))
-		var item: Dictionary = slot.get("item", {})
-
+		lock_btn.add_theme_font_size_override("font_size", 15)
 		if is_sold:
-			buy_btn.text = "SOLD"
-			buy_btn.disabled = true
 			lock_btn.text = "Locked" if is_locked else "Lock"
 			lock_btn.disabled = true
 		else:
-			var cost: int = int(item.get("cost", 10))
-			var mods_text: String = _format_mods(item.get("stat_mods", {}))
-			var kind_tag: String = "[Weapon]" if str(item.get("kind", "")) == "weapon" else "[Item]"
-			buy_btn.text = "%s %s\nCost: %d\n%s" % [kind_tag, str(item.get("name", "Offer")), cost, mods_text]
-
-			var tex = item.get("texture", null)
-			if tex is Texture2D:
-				buy_btn.icon = tex
-				buy_btn.expand_icon = true
-
-			var can_buy: bool = (_player != null) and (current_coins >= cost)
-			if str(item.get("kind", "")) == "weapon" and _is_weapon_inventory_full():
-				can_buy = false
-				buy_btn.text += "\n(Slots Full)"
-
-			buy_btn.disabled = not can_buy
 			lock_btn.text = "Unlock" if is_locked else "Lock"
 			lock_btn.disabled = false
+			var idx: int = i
+			lock_btn.pressed.connect(func(): _on_toggle_lock(idx))
 
-		var idx: int = i
-		buy_btn.pressed.connect(func(): _on_buy_slot(idx))
-		lock_btn.pressed.connect(func(): _on_toggle_lock(idx))
+		card_col.add_child(panel)
+		card_col.add_child(lock_btn)
+		offers_grid.add_child(card_col)
 
-		card.add_child(buy_btn)
-		card.add_child(lock_btn)
-		offers_grid.add_child(card)
+func _format_stat_label(stat_key: String) -> String:
+	var key := stat_key.strip_edges().to_lower()
+	const CUSTOM_NAMES: Dictionary = {
+		"max_hp": "Max HP",
+		"hp_regen": "HP Regen",
+		"life_steal": "Life Steal",
+		"damage": "Damage",
+		"melee_damage": "Melee Damage",
+		"ranged_damage": "Ranged Damage",
+		"attack_speed": "Attack Speed",
+		"crit_chance": "Crit Chance",
+		"range": "Range",
+		"armor": "Armor",
+		"dodge": "Dodge",
+		"speed": "Speed"
+	}
+	if CUSTOM_NAMES.has(key):
+		return str(CUSTOM_NAMES[key])
+
+	var parts := key.split("_", false)
+	var formatted: Array[String] = []
+	for part in parts:
+		if part.is_empty():
+			continue
+		formatted.append(part.left(1).to_upper() + part.substr(1))
+	return " ".join(formatted)
+
+func _format_offer_details(item: Dictionary) -> String:
+	var lines: Array[String] = []
+	if str(item.get("kind", "")) == "weapon":
+		var dmg: float = float(item.get("base_damage", 10.0))
+		var cd: float = float(item.get("attack_cooldown", 0.6))
+		lines.append("DMG %s • %.2fs" % [_format_num(dmg), cd])
+
+	var mods: Dictionary = item.get("stat_mods", {})
+	for stat_key in mods.keys():
+		var val: float = float(mods[stat_key])
+		var sign_str: String = "+" if val >= 0.0 else ""
+		lines.append("%s%s %s" % [sign_str, _format_num(val), _format_stat_label(str(stat_key))])
+
+	return "\n".join(lines)
 
 func _is_weapon_inventory_full() -> bool:
 	if _player == null:
@@ -429,20 +794,186 @@ func _is_weapon_inventory_full() -> bool:
 	var current_count: int = _player.equipped_weapons.size() if "equipped_weapons" in _player else 0
 	return current_count >= max_slots
 
-func _format_mods(mods: Dictionary) -> String:
-	if mods.is_empty():
-		return ""
-	var lines: Array[String] = []
-	for stat_key in mods.keys():
-		var val: float = float(mods[stat_key])
-		var sign_str: String = "+" if val >= 0.0 else ""
-		lines.append("%s%s %s" % [sign_str, _format_num(val), str(stat_key)])
-	return "\n".join(lines)
-
 func _format_num(val: float) -> String:
 	if abs(val - round(val)) < 0.001:
 		return str(int(round(val)))
 	return "%.1f" % val
+
+func _refresh_items_dock() -> void:
+	if _bottom_items_hbox == null:
+		return
+	for child in _bottom_items_hbox.get_children():
+		child.queue_free()
+
+	if _bottom_items_header != null:
+		_bottom_items_header.text = "Items (%d)" % _owned_items.size()
+		_bottom_items_header.add_theme_font_size_override("font_size", 20)
+
+	for it in _owned_items:
+		var r_key := str(it.get("rarity", "common")).to_lower()
+		var r_cfg: Dictionary = RARITY_CONFIG.get(r_key, RARITY_CONFIG["common"])
+		var box := PanelContainer.new()
+		box.custom_minimum_size = Vector2(80, 80)
+		box.add_theme_stylebox_override("panel", _make_card_style(r_cfg["bg"], r_cfg["border"], 6, 2))
+		box.tooltip_text = "%s (%s)" % [str(it.get("name", "Item")), str(r_cfg["label"])]
+
+		var tex = it.get("texture", null)
+		if tex is Texture2D:
+			var icon_rect := TextureRect.new()
+			icon_rect.texture = tex
+			icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon_rect.custom_minimum_size = Vector2(64, 64)
+			box.add_child(icon_rect)
+		else:
+			var lbl := Label.new()
+			lbl.text = str(it.get("name", "?")).left(2)
+			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			lbl.add_theme_font_size_override("font_size", 18)
+			box.add_child(lbl)
+
+		_bottom_items_hbox.add_child(box)
+
+func _get_sell_refund(weapon_entry: Variant) -> int:
+	var base_val: int = 12
+	if typeof(weapon_entry) == TYPE_DICTIONARY:
+		var d: Dictionary = weapon_entry
+		if d.has("cost"):
+			base_val = int(d["cost"])
+		elif d.has("base_cost"):
+			base_val = int(d["base_cost"])
+	return max(5, int(round(float(base_val) * sell_refund_ratio)))
+
+func _get_next_rarity(rarity_key: String) -> String:
+	var idx := RARITY_ORDER.find(rarity_key.to_lower())
+	if idx >= 0 and idx + 1 < RARITY_ORDER.size():
+		return RARITY_ORDER[idx + 1]
+	return ""
+
+func _get_weapon_match_key(weapon_entry: Variant) -> String:
+	if typeof(weapon_entry) == TYPE_DICTIONARY:
+		var d: Dictionary = weapon_entry
+		var w_id := str(d.get("id", "")).strip_edges().to_lower()
+		if w_id != "":
+			return w_id
+		return str(d.get("name", "")).strip_edges().to_lower()
+	elif weapon_entry != null and "weapon_name" in weapon_entry:
+		return str(weapon_entry.weapon_name).strip_edges().to_lower()
+	return ""
+
+func _get_weapon_rarity_key(weapon_entry: Variant) -> String:
+	if typeof(weapon_entry) == TYPE_DICTIONARY:
+		return str(weapon_entry.get("rarity", "common")).to_lower()
+	return "common"
+
+func _find_merge_partner_index(slot_index: int) -> int:
+	if _player == null or not ("equipped_weapons" in _player):
+		return -1
+	var equipped: Array = _player.equipped_weapons
+	if slot_index < 0 or slot_index >= equipped.size():
+		return -1
+
+	var target_w: Variant = equipped[slot_index]
+	var target_key := _get_weapon_match_key(target_w)
+	var target_rar := _get_weapon_rarity_key(target_w)
+	if target_key == "" or _get_next_rarity(target_rar) == "":
+		return -1
+
+	for i in range(equipped.size()):
+		if i == slot_index:
+			continue
+		var other_w: Variant = equipped[i]
+		if _get_weapon_match_key(other_w) == target_key and _get_weapon_rarity_key(other_w) == target_rar:
+			return i
+	return -1
+
+func _find_catalog_weapon_template(weapon_entry: Variant) -> Dictionary:
+	var target_key := _get_weapon_match_key(weapon_entry)
+	for tpl in _get_weapon_catalog():
+		if _get_weapon_match_key(tpl) == target_key:
+			return tpl.duplicate(true)
+	if typeof(weapon_entry) == TYPE_DICTIONARY:
+		return (weapon_entry as Dictionary).duplicate(true)
+	return {}
+
+func _merge_weapon_at_index(slot_index: int) -> bool:
+	if _player == null or not is_instance_valid(_player) or not ("equipped_weapons" in _player):
+		return false
+	var equipped: Array = _player.equipped_weapons
+	if slot_index < 0 or slot_index >= equipped.size():
+		return false
+
+	var partner_idx := _find_merge_partner_index(slot_index)
+	if partner_idx < 0:
+		return false
+
+	var current_w: Variant = equipped[slot_index]
+	var current_rar := _get_weapon_rarity_key(current_w)
+	var next_rar := _get_next_rarity(current_rar)
+	if next_rar == "":
+		return false
+
+	var tpl := _find_catalog_weapon_template(current_w)
+	if tpl.is_empty():
+		return false
+
+	var upgraded := _apply_rarity_scaling(tpl, next_rar)
+
+	var first_remove := maxi(slot_index, partner_idx)
+	var second_remove := mini(slot_index, partner_idx)
+	equipped.remove_at(first_remove)
+	equipped[second_remove] = upgraded
+
+	if _player.has_method("refresh_equipped_weapons"):
+		_player.refresh_equipped_weapons()
+	if _player.has_signal("weapons_changed"):
+		_player.weapons_changed.emit()
+
+	_refresh_all()
+	return true
+
+func _on_weapon_slot_gui_input(event: InputEvent, slot_index: int) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if not mb.pressed:
+		return
+
+	if mb.button_index == MOUSE_BUTTON_RIGHT:
+		_sell_weapon_at_index(slot_index)
+	elif mb.button_index == MOUSE_BUTTON_LEFT:
+		_merge_weapon_at_index(slot_index)
+
+func _sell_weapon_at_index(slot_index: int) -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	if not ("equipped_weapons" in _player):
+		return
+	var equipped: Array = _player.equipped_weapons
+	if slot_index < 0 or slot_index >= equipped.size():
+		return
+
+	var removed_entry: Variant = equipped[slot_index]
+	var refund: int = _get_sell_refund(removed_entry)
+
+	if _player.has_method("unequip_weapon"):
+		_player.unequip_weapon(slot_index)
+	else:
+		equipped.remove_at(slot_index)
+		if _player.has_method("refresh_equipped_weapons"):
+			_player.refresh_equipped_weapons()
+		if _player.has_signal("weapons_changed"):
+			_player.weapons_changed.emit()
+
+	if _player.has_method("gain_coins"):
+		_player.gain_coins(refund)
+	elif "coins" in _player:
+		_player.coins = int(_player.coins) + refund
+		if _player.has_signal("coins_changed"):
+			_player.coins_changed.emit(_player.coins)
+
+	_refresh_all()
 
 func _refresh_weapons() -> void:
 	if weapons_hbox == null:
@@ -461,21 +992,67 @@ func _refresh_weapons() -> void:
 
 	if weapons_header_label:
 		weapons_header_label.text = "Weapons (%d / %d)" % [equipped.size(), max_slots]
+		weapons_header_label.add_theme_font_size_override("font_size", 20)
 
 	for i in range(max_slots):
 		var slot_btn := Button.new()
-		slot_btn.custom_minimum_size = Vector2(96, 54)
-		slot_btn.disabled = true
+		slot_btn.custom_minimum_size = Vector2(88, 88)
 		if i < equipped.size():
+			slot_btn.disabled = false
 			var w = equipped[i]
+			var refund := _get_sell_refund(w)
+			var w_name: String = "Weapon %d" % (i + 1)
+			var r_key: String = _get_weapon_rarity_key(w)
+			var tex: Variant = null
 			if typeof(w) == TYPE_DICTIONARY:
-				slot_btn.text = str(w.get("name", "Weapon"))
+				w_name = str(w.get("name", "Weapon"))
+				tex = w.get("texture", null)
 			elif w != null and "weapon_name" in w:
-				slot_btn.text = str(w.weapon_name)
+				w_name = str(w.weapon_name)
+
+			var r_cfg: Dictionary = RARITY_CONFIG.get(r_key, RARITY_CONFIG["common"])
+			var merge_partner := _find_merge_partner_index(i)
+			var next_rar := _get_next_rarity(r_key)
+
+			slot_btn.add_theme_stylebox_override("normal", _make_card_style(r_cfg["bg"], r_cfg["border"], 6, 2))
+			slot_btn.add_theme_stylebox_override("hover", _make_card_style(r_cfg["bg"].lightened(0.08), r_cfg["border"], 6, 2))
+
+			if merge_partner >= 0 and next_rar != "":
+				var next_label: String = str(RARITY_CONFIG.get(next_rar, {}).get("label", next_rar.capitalize()))
+				slot_btn.tooltip_text = "%s (%s) — Left-click to MERGE into %s | Right-click to sell (+%d)" % [w_name, str(r_cfg["label"]), next_label, refund]
 			else:
-				slot_btn.text = "Weapon %d" % (i + 1)
+				slot_btn.tooltip_text = "%s (%s) — Right-click to sell (+%d)" % [w_name, str(r_cfg["label"]), refund]
+
+			if tex is Texture2D:
+				var center_wrap := CenterContainer.new()
+				center_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				center_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				var icon_rect := TextureRect.new()
+				icon_rect.texture = tex
+				icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				icon_rect.custom_minimum_size = Vector2(68, 68)
+				icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				center_wrap.add_child(icon_rect)
+				slot_btn.add_child(center_wrap)
+			else:
+				slot_btn.text = w_name.left(3)
+				slot_btn.add_theme_font_size_override("font_size", 16)
+
+			if merge_partner >= 0 and next_rar != "":
+				var merge_badge := Label.new()
+				merge_badge.text = "MERGE"
+				merge_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				merge_badge.add_theme_font_size_override("font_size", 11)
+				merge_badge.add_theme_color_override("font_color", Color(1.0, 0.92, 0.35, 1.0))
+				merge_badge.position = Vector2(5, 3)
+				slot_btn.add_child(merge_badge)
+
+			var idx: int = i
+			slot_btn.gui_input.connect(func(ev: InputEvent): _on_weapon_slot_gui_input(ev, idx))
 		else:
-			slot_btn.text = "Empty"
+			slot_btn.disabled = true
+			slot_btn.text = ""
 		weapons_hbox.add_child(slot_btn)
 
 func _refresh_stats_panel() -> void:
@@ -484,7 +1061,7 @@ func _refresh_stats_panel() -> void:
 		return
 
 	stats_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stats_list_vbox.add_theme_constant_override("separation", 6)
+	stats_list_vbox.add_theme_constant_override("separation", 8)
 
 	for child in stats_list_vbox.get_children():
 		child.queue_free()
@@ -492,7 +1069,7 @@ func _refresh_stats_panel() -> void:
 	var header := Label.new()
 	header.text = "Stats"
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_theme_font_size_override("font_size", 22)
+	header.add_theme_font_size_override("font_size", 24)
 	stats_list_vbox.add_child(header)
 
 	var p_stats: Dictionary = _player.stats
@@ -509,10 +1086,12 @@ func _refresh_stats_panel() -> void:
 		var name_lbl := Label.new()
 		name_lbl.text = "%s%s" % ["% " if unit_txt == "%" else "", label_txt]
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.add_theme_font_size_override("font_size", 16)
 
 		var val_lbl := Label.new()
 		val_lbl.text = _format_num(raw_val)
 		val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		val_lbl.add_theme_font_size_override("font_size", 16)
 
 		var row_color := Color(0.72, 0.75, 0.80, 1.0)
 		if raw_val > base_val + 0.001:
@@ -563,6 +1142,7 @@ func _on_buy_slot(slot_index: int) -> void:
 		elif "equipped_weapons" in _player:
 			_player.equipped_weapons.append(item.duplicate(true))
 	else:
+		_owned_items.append(item.duplicate(true))
 		var mods: Dictionary = item.get("stat_mods", {})
 		if _player.has_method("modify_stat"):
 			for stat_key in mods.keys():
@@ -588,7 +1168,7 @@ func _on_player_coins_changed(_new_coins: int) -> void:
 func _on_go_pressed() -> void:
 	for i in range(_slots.size()):
 		if bool(_slots[i].get("sold", false)):
-			_slots[i] = _make_random_offer()
+			_slots[i] = _make_random_offer("" if _category_filter == "all" else _category_filter)
 
 	visible = false
 	shop_closed.emit()

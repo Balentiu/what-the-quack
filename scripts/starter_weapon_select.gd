@@ -198,7 +198,7 @@ func _format_weapon_stats(opt: Dictionary) -> String:
 		var val: float = float(mods[stat_key])
 		var sign_str: String = "+" if val >= 0.0 else ""
 		var num_str: String = str(int(round(val))) if absf(val - round(val)) < 0.001 else ("%.1f" % val)
-		lines.append("%s%s %s" % [sign_str, num_str, str(stat_key)])
+		lines.append("%s%s %s" % [sign_str, num_str, _format_stat_label(str(stat_key))])
 
 	return "\n".join(lines)
 
@@ -287,3 +287,30 @@ func _on_choice_pressed(index: int) -> void:
 	visible = false
 	get_tree().paused = false
 	starter_weapon_chosen.emit(chosen)
+	
+func _format_stat_label(stat_key: String) -> String:
+	var key := stat_key.strip_edges().to_lower()
+	const CUSTOM_NAMES: Dictionary = {
+		"max_hp": "Max HP",
+		"hp_regen": "HP Regen",
+		"life_steal": "Life Steal",
+		"damage": "Damage",
+		"melee_damage": "Melee Damage",
+		"ranged_damage": "Ranged Damage",
+		"attack_speed": "Attack Speed",
+		"crit_chance": "Crit Chance",
+		"range": "Range",
+		"armor": "Armor",
+		"dodge": "Dodge",
+		"speed": "Speed"
+	}
+	if CUSTOM_NAMES.has(key):
+		return str(CUSTOM_NAMES[key])
+
+	var parts := key.split("_", false)
+	var formatted: Array[String] = []
+	for part in parts:
+		if part.is_empty():
+			continue
+		formatted.append(part.left(1).to_upper() + part.substr(1))
+	return " ".join(formatted)

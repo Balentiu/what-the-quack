@@ -5,8 +5,9 @@ extends Node2D
 @export var fire_interval: float = 0.6
 @export var base_damage: float = 12.0
 @export var weapon_type: String = "ranged"
-@export var melee_hit_radius: float = 135.0
-@export var knockback_force: float = 220.0
+@export var melee_hit_radius: float = 185.0
+@export var melee_knockback_multiplier: float = 1.65
+@export var knockback_force: float = 240.0
 @export var pierce_count: int = 0
 @export var custom_sprite_max_size: float = 72.0
 @export var throw_weapon_sprite: bool = false
@@ -22,6 +23,7 @@ var _use_custom_sprite: bool = false
 var _custom_sprite_scale: Vector2 = Vector2.ONE
 var _is_swinging: bool = false
 var _player: Node = null
+var _last_target_id: int = -1
 
 func _ready() -> void:
 	_player = get_tree().get_first_node_in_group("player")
@@ -71,7 +73,7 @@ func setup_weapon(data: Dictionary) -> void:
 	if weapon_data.has("attack_range"):
 		attack_range = float(weapon_data["attack_range"])
 	elif weapon_type == "melee":
-		attack_range = 165.0
+		attack_range = 225.0
 
 	if weapon_data.has("attack_cooldown"):
 		fire_interval = float(weapon_data["attack_cooldown"])
@@ -129,8 +131,16 @@ func _get_stat(key: String, default_val: float = 0.0) -> float:
 		return float(_player.stats.get(key, default_val))
 	return default_val
 
+func _get_origin_position() -> Vector2:
+	if _player != null and is_instance_valid(_player) and _player is Node2D:
+		return (_player as Node2D).global_position
+	return global_position
+
 func _get_effective_range() -> float:
-	return maxf(50.0, attack_range + _get_stat("range", 0.0))
+	var base_r := attack_range
+	if weapon_type == "melee":
+		base_r = maxf(base_r, melee_hit_radius + 45.0)
+	return maxf(60.0, base_r + _get_stat("range", 0.0))
 
 func _get_final_damage() -> float:
 	var dmg_pct: float = _get_stat("damage", 0.0)
@@ -171,9 +181,10 @@ func _get_closest_enemy() -> Node2D:
 	var enemies := _get_candidate_enemies()
 	var closest: Node2D = null
 	var min_dist := _get_effective_range()
+	var origin := _get_origin_position()
 
 	for enemy in enemies:
-		var dist := global_position.distance_to(enemy.global_position)
+		var dist := origin.distance_to(enemy.global_position)
 		if dist < min_dist:
 			min_dist = dist
 			closest = enemy
@@ -188,6 +199,15 @@ func _physics_process(_delta: float) -> void:
 	var closest_enemy := _get_closest_enemy()
 	if closest_enemy != null:
 		aim_at_point(closest_enemy.global_position)
+		var target_id := closest_enemy.get_instance_id()
+		if target_id != _last_target_id and timer != null and not timer.is_stopped():
+			if timer.time_left <= maxf(0.08, timer.wait_time * 0.35):
+				_last_target_id = target_id
+				timer.stop()
+				_trigger_attack(closest_enemy)
+				timer.start()
+	else:
+		_last_target_id = -1
 
 func _on_timer_timeout() -> void:
 	_apply_attack_speed_to_timer()
@@ -196,25 +216,29 @@ func _on_timer_timeout() -> void:
 
 	var closest_enemy := _get_closest_enemy()
 	if closest_enemy == null:
+		_last_target_id = -1
 		return
 
-	aim_at_point(closest_enemy.global_position)
+	_last_target_id = closest_enemy.get_instance_id()
+	_trigger_attack(closest_enemy)
 
+func _trigger_attack(target: Node2D) -> void:
+	aim_at_point(target.global_position)
 	if weapon_type == "melee":
-		_perform_melee_swing(closest_enemy)
+		_perform_melee_swing(target)
 	else:
-		_shoot_ranged(closest_enemy)
+		_shoot_ranged(target)
 
 func _shoot_ranged(target: Node2D) -> void:
 	if projectile_scene == null:
 		return
 
-	var aim_angle := global_position.direction_to(target.global_position).angle()
 	var spawn_pos := global_position
-
 	if not _use_custom_sprite and muzzle != null:
 		spawn_pos = muzzle.global_position
-		aim_angle = muzzle.global_position.direction_to(target.global_position).angle()
+
+	var dir := spawn_pos.direction_to(target.global_position)
+	var aim_angle := dir.angle()
 
 	var proj := projectile_scene.instantiate()
 	var dmg := _get_final_damage()
@@ -223,10 +247,18 @@ func _shoot_ranged(target: Node2D) -> void:
 	elif proj.has_method("set_damage"):
 		proj.set_damage(dmg)
 
+	if "direction" in proj:
+		proj.direction = dir
+	if "velocity" in proj and typeof(proj.velocity) == TYPE_VECTOR2 and proj.velocity.length() > 0.0:
+		proj.velocity = dir * proj.velocity.length()
+	if "knockback" in proj:
+		proj.knockback = knockback_force
+	elif "knockback_force" in proj:
+		proj.knockback_force = knockback_force
+
 	if pierce_count > 0 and "pierce_count" in proj:
 		proj.pierce_count = pierce_count
 
-	# Dacă e armă aruncată (ex. Pond Harpoon), înlocuim sprite-ul proiectilului cu textura armei
 	if throw_weapon_sprite and _use_custom_sprite and sprite != null and sprite.texture != null:
 		_apply_thrown_weapon_visual(proj, sprite.texture, aim_angle)
 
@@ -261,39 +293,73 @@ func _find_first_sprite(node: Node) -> Sprite2D:
 
 func _perform_melee_swing(target: Node2D) -> void:
 	var aim_node: Node2D = sprite if (_use_custom_sprite and sprite != null) else watergun
-	var base_angle: float = global_position.direction_to(target.global_position).angle()
-	var effective_hit_radius: float = melee_hit_radius + (_get_stat("range", 0.0) * 0.35)
+	var origin := _get_origin_position()
+	var dir: Vector2 = origin.direction_to(target.global_position)
+	var dist_to_target: float = origin.distance_to(target.global_position)
+	var base_angle: float = dir.angle()
+	var effective_hit_radius: float = maxf(melee_hit_radius, dist_to_target + 35.0) + (_get_stat("range", 0.0) * 0.5)
 	var final_dmg: float = _get_final_damage()
 
 	for enemy in _get_candidate_enemies():
 		if not is_instance_valid(enemy):
 			continue
-		var dist_from_player: float = global_position.distance_to(enemy.global_position)
+		var dist_from_player: float = origin.distance_to(enemy.global_position)
 		var dist_from_target: float = target.global_position.distance_to(enemy.global_position)
-		if dist_from_player <= effective_hit_radius or dist_from_target <= (effective_hit_radius * 0.7):
+		if dist_from_player <= effective_hit_radius or dist_from_target <= (effective_hit_radius * 0.85):
 			_damage_enemy(enemy, final_dmg)
 
 	if aim_node == null:
 		return
 
 	_is_swinging = true
-	var swing_start: float = base_angle - 1.05
-	var swing_end: float = base_angle + 1.05
+	var start_pos: Vector2 = aim_node.position
+	var range_bonus: float = _get_stat("range", 0.0) * 0.5
+	var thrust_dist: float = clampf(dist_to_target * 0.92, 130.0, 225.0) + range_bonus
+	var thrust_pos: Vector2 = start_pos + dir * thrust_dist
+
+	var swing_start: float = base_angle - 1.35
+	var swing_end: float = base_angle + 1.35
 
 	aim_node.rotation = swing_start
 	_apply_flip_for_angle(aim_node, swing_start)
 
-	var tw := create_tween()
-	tw.tween_property(aim_node, "rotation", swing_end, 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.tween_property(aim_node, "rotation", base_angle, 0.10).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	tw.finished.connect(func():
-		_is_swinging = false
-		_apply_flip_for_angle(aim_node, base_angle)
+	var strike_tw := create_tween().set_parallel(true)
+	strike_tw.tween_property(aim_node, "position", thrust_pos, 0.10).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	strike_tw.tween_property(aim_node, "rotation", swing_end, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+	strike_tw.finished.connect(func():
+		var return_tw := create_tween()
+		return_tw.tween_property(aim_node, "position", start_pos, 0.09).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		return_tw.finished.connect(func():
+			aim_node.position = start_pos
+			_is_swinging = false
+			var next_target := _get_closest_enemy()
+			if next_target != null:
+				aim_at_point(next_target.global_position)
+			else:
+				_apply_flip_for_angle(aim_node, base_angle)
+		)
 	)
 
 func _damage_enemy(enemy: Node2D, dmg: float) -> void:
+	if not is_instance_valid(enemy):
+		return
+
+	var kb_dir: Vector2 = _get_origin_position().direction_to(enemy.global_position)
+	if kb_dir == Vector2.ZERO:
+		kb_dir = Vector2.RIGHT
+
+	var force: float = knockback_force
+	if weapon_type == "melee":
+		force *= melee_knockback_multiplier
+
+	var kb_vec: Vector2 = kb_dir * force
+
 	if enemy.has_method("take_damage"):
-		enemy.take_damage(dmg)
+		if enemy.get_method_argument_count("take_damage") >= 2:
+			enemy.take_damage(dmg, kb_vec)
+		else:
+			enemy.take_damage(dmg)
 	elif enemy.has_method("apply_damage"):
 		enemy.apply_damage(dmg)
 	elif "hp" in enemy:
@@ -301,9 +367,29 @@ func _damage_enemy(enemy: Node2D, dmg: float) -> void:
 		if enemy.hp <= 0.0 and enemy.has_method("die"):
 			enemy.die()
 
+	if not is_instance_valid(enemy):
+		return
+
+	var handled_kb := false
 	if enemy.has_method("apply_knockback"):
-		var kb_dir: Vector2 = global_position.direction_to(enemy.global_position)
-		enemy.apply_knockback(kb_dir * knockback_force)
+		enemy.apply_knockback(kb_vec)
+		handled_kb = true
+	elif "knockback_velocity" in enemy:
+		enemy.knockback_velocity = kb_vec
+		handled_kb = true
+	elif "knockback" in enemy and typeof(enemy.knockback) == TYPE_VECTOR2:
+		enemy.knockback = kb_vec
+		handled_kb = true
+
+	if enemy is CharacterBody2D:
+		var body := enemy as CharacterBody2D
+		body.velocity = kb_vec if not handled_kb else (body.velocity + kb_vec)
+		# Mic impuls fizic de recul ca să se simtă clar și dacă inamicul își rescrie velocity pe frame
+		var push_dist: float = clampf(force * 0.08, 10.0, 34.0)
+		body.global_position += kb_dir * push_dist
+	elif not handled_kb:
+		var push_dist: float = clampf(force * 0.08, 10.0, 34.0)
+		enemy.global_position += kb_dir * push_dist
 
 func _apply_flip_for_angle(aim_node: Node2D, angle: float) -> void:
 	var facing_left := cos(angle) < 0.0
