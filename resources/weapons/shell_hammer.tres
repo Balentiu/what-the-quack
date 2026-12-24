@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://bltyf7qmd7yfn"]
+
+[ext_resource type="Script" uid="uid://w28gb5586jla" path="res://scripts/resources/weapon_data.gd" id="1_wy0ty"]
+[ext_resource type="PackedScene" uid="uid://cs0ae7fr08h56" path="res://scenes/weapon.tscn" id="2_nrkmw"]
+[ext_resource type="Texture2D" uid="uid://cx0v63xhaudb7" path="res://assets/weapons/shell_hammer.png" id="2_o4veq"]
+
+[resource]
+script = ExtResource("1_wy0ty")
+id = "sheel_hammer"
+weapon_name = "Sheel Hammer"
+weapon_type = "melee"
+melee_style = "sweep"
+role_label = "MELEE"
+base_cost = 22
+base_damage = 24.0
+attack_cooldown = 1.1
+attack_range = 275.0
+knockback_force = 380.0
+melee_hit_radius = 225.0
+melee_width = 96.0
+texture = ExtResource("2_o4veq")
+stat_mods = {
+"armor": 1.0,
+"max_hp": 2.0,
+"speed": -2.0
+}
+metadata/_custom_type_script = "uid://w28gb5586jla"

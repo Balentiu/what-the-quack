@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://drrfipux1n2ng"]
+
+[ext_resource type="Script" uid="uid://w28gb5586jla" path="res://scripts/resources/weapon_data.gd" id="1_1jgwf"]
+[ext_resource type="Texture2D" uid="uid://77y2q03uqgfg" path="res://assets/weapons/watergun.png" id="2_c1xff"]
+[ext_resource type="PackedScene" uid="uid://cs0ae7fr08h56" path="res://scenes/weapon.tscn" id="2_klu5v"]
+
+[resource]
+script = ExtResource("1_1jgwf")
+id = "watergun"
+weapon_name = "Watergun"
+base_cost = 14
+base_damage = 11.0
+attack_cooldown = 0.52
+attack_range = 410.0
+knockback_force = 180.0
+texture = ExtResource("2_c1xff")
+use_watergun_node = true
+stat_mods = {
+"attack_speed": 2.0
+}
+metadata/_custom_type_script = "uid://w28gb5586jla"

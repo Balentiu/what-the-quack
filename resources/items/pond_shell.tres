@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemData" format=3 uid="uid://bi2iwcxdaktoj"]
+
+[ext_resource type="Script" uid="uid://dbxpfo03hn11o" path="res://scripts/resources/item_data.gd" id="1_kdod8"]
+
+[resource]
+script = ExtResource("1_kdod8")
+id = "pond_shell"
+item_name = "Pond Shell"
+base_cost = 15
+stat_mods = {
+"armor": 2.0,
+"max_hp": 3.0
+}
+metadata/_custom_type_script = "uid://dbxpfo03hn11o"

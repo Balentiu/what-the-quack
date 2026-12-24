@@ -6,6 +6,12 @@ signal shop_closed
 @export var shop_ui_group: StringName = &"shop_ui"
 @export var sell_refund_ratio: float = 0.50
 
+@export_group("Catalog Resources")
+@export_dir var weapons_dir: String = "res://resources/weapons"
+@export_dir var items_dir: String = "res://resources/items"
+@export var weapon_resources: Array[WeaponData] = []
+@export var item_resources: Array[ItemData] = []
+
 @onready var title_label: Label = get_node_or_null("RootMargin/MainHBox/LeftVBox/TitleLabel") as Label
 @onready var coins_label: Label = get_node_or_null("RootMargin/MainHBox/LeftVBox/TopBarHBox/CoinsLabel") as Label
 @onready var reroll_button: Button = get_node_or_null("RootMargin/MainHBox/LeftVBox/TopBarHBox/RerollButton") as Button
@@ -22,13 +28,16 @@ var _rerolls_used: int = 0
 var _slots: Array[Dictionary] = []
 var _owned_items: Array[Dictionary] = []
 var _category_filter: String = "all"
-var _rarity_filter: String = "all"   
+var _rarity_filter: String = "all"
 var _filter_buttons: Dictionary = {}
 var _rarity_filter_buttons: Dictionary = {}
 var _bottom_items_hbox: HBoxContainer = null
 var _bottom_items_header: Label = null
 var _filter_bar: HBoxContainer = null
 var _custom_go_button: Button = null
+
+var _cached_weapon_catalog: Array[Dictionary] = []
+var _cached_item_catalog: Array[Dictionary] = []
 
 const RARITY_ORDER: Array[String] = ["common", "uncommon", "rare", "legendary"]
 
@@ -101,40 +110,110 @@ const BASE_STATS: Dictionary = {
 	"speed": 0.0
 }
 
-const SHOP_CATALOG: Array[Dictionary] = [
+const FALLBACK_ITEM_CATALOG: Array[Dictionary] = [
 	{
+		"id": "breadcrust_bandage",
 		"kind": "item",
 		"name": "Breadcrust Bandage",
-		"base_cost": 12,
-		"stat_mods": {"max_hp": 4.0, "hp_regen": 2.0}
+		"base_cost": 13,
+		"stat_mods": {"max_hp": 5.0, "hp_regen": 2.0, "damage": -2.0}
 	},
 	{
+		"id": "lilypad_boots",
 		"kind": "item",
 		"name": "Lilypad Boots",
-		"base_cost": 14,
-		"stat_mods": {"speed": 5.0, "dodge": 3.0}
+		"base_cost": 15,
+		"stat_mods": {"speed": 6.0, "dodge": 3.0, "armor": -1.0}
 	},
 	{
+		"id": "leech_drop",
 		"kind": "item",
 		"name": "Leech Drop",
-		"base_cost": 16,
-		"stat_mods": {"life_steal": 2.0, "damage": 4.0}
+		"base_cost": 18,
+		"stat_mods": {"life_steal": 2.0, "damage": 4.0, "hp_regen": -1.0}
 	},
 	{
+		"id": "pond_shell",
 		"kind": "item",
 		"name": "Pond Shell",
-		"base_cost": 15,
-		"stat_mods": {"armor": 2.0, "max_hp": 3.0}
+		"base_cost": 16,
+		"stat_mods": {"armor": 2.0, "max_hp": 4.0, "speed": -3.0}
 	},
 	{
+		"id": "sharp_reed",
 		"kind": "item",
 		"name": "Sharp Reed",
-		"base_cost": 17,
-		"stat_mods": {"crit_chance": 4.0, "damage": 5.0}
+		"base_cost": 18,
+		"stat_mods": {"crit_chance": 5.0, "damage": 5.0, "max_hp": -3.0}
 	}
 ]
 
+func reload_catalogs() -> void:
+	_cached_weapon_catalog.clear()
+	_cached_item_catalog.clear()
+
+	var seen_weapon_ids: Dictionary = {}
+	for res in _collect_resources_from_dir(weapons_dir, weapon_resources):
+		if res is WeaponData:
+			var d := (res as WeaponData).to_dict()
+			var wid := str(d.get("id", ""))
+			if wid != "" and not seen_weapon_ids.has(wid):
+				seen_weapon_ids[wid] = true
+				_cached_weapon_catalog.append(d)
+
+	if _cached_weapon_catalog.is_empty():
+		_cached_weapon_catalog = _build_fallback_weapon_catalog()
+
+	var seen_item_ids: Dictionary = {}
+	for res in _collect_resources_from_dir(items_dir, item_resources):
+		if res is ItemData:
+			var d := (res as ItemData).to_dict()
+			var iid := str(d.get("id", ""))
+			if iid != "" and not seen_item_ids.has(iid):
+				seen_item_ids[iid] = true
+				_cached_item_catalog.append(d)
+
+	if _cached_item_catalog.is_empty():
+		for it in FALLBACK_ITEM_CATALOG:
+			_cached_item_catalog.append(it.duplicate(true))
+
+func _collect_resources_from_dir(dir_path: String, manual_list: Array) -> Array[Resource]:
+	var out: Array[Resource] = []
+	for entry in manual_list:
+		if entry is Resource:
+			out.append(entry)
+
+	if dir_path.is_empty() or not DirAccess.dir_exists_absolute(dir_path):
+		return out
+
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return out
+
+	dir.list_dir_begin()
+	var file_name := dir.get_next()
+	while file_name != "":
+		if not dir.current_is_dir():
+			var clean_name := file_name.trim_suffix(".remap")
+			if clean_name.ends_with(".tres") or clean_name.ends_with(".res"):
+				var res := load(dir_path.path_join(clean_name))
+				if res is Resource:
+					out.append(res)
+		file_name = dir.get_next()
+	dir.list_dir_end()
+	return out
+
 func _get_weapon_catalog() -> Array[Dictionary]:
+	if _cached_weapon_catalog.is_empty():
+		reload_catalogs()
+	return _cached_weapon_catalog
+
+func _get_item_catalog() -> Array[Dictionary]:
+	if _cached_item_catalog.is_empty():
+		reload_catalogs()
+	return _cached_item_catalog
+
+func _build_fallback_weapon_catalog() -> Array[Dictionary]:
 	var weapon_scene_res: PackedScene = null
 	if ResourceLoader.exists("res://scenes/weapon.tscn"):
 		weapon_scene_res = load("res://scenes/weapon.tscn") as PackedScene
@@ -155,6 +234,7 @@ func _get_weapon_catalog() -> Array[Dictionary]:
 			"kind": "weapon",
 			"name": "Watergun",
 			"weapon_type": "ranged",
+			"melee_style": "thrust",
 			"role_label": "RANGED",
 			"base_cost": 15,
 			"base_damage": 12.0,
@@ -170,13 +250,15 @@ func _get_weapon_catalog() -> Array[Dictionary]:
 			"kind": "weapon",
 			"name": "Reed Stick",
 			"weapon_type": "melee",
-			"role_label": "MELEE",
+			"melee_style": "thrust",
+			"role_label": "MELEE • THRUST",
 			"base_cost": 15,
 			"base_damage": 15.0,
 			"attack_cooldown": 0.65,
-			"attack_range": 225.0,
+			"attack_range": 275.0,
 			"sprite_size": 74.0,
-			"melee_hit_radius": 185.0,
+			"melee_hit_radius": 235.0,
+			"melee_width": 44.0,
 			"knockback_force": 220.0,
 			"weapon_scene": weapon_scene_res,
 			"texture": reed_tex,
@@ -188,13 +270,15 @@ func _get_weapon_catalog() -> Array[Dictionary]:
 			"kind": "weapon",
 			"name": "Shell Hammer",
 			"weapon_type": "melee",
-			"role_label": "MELEE • HEAVY",
+			"melee_style": "sweep",
+			"role_label": "MELEE • SWEEP",
 			"base_cost": 22,
 			"base_damage": 22.0,
 			"attack_cooldown": 1.05,
-			"attack_range": 225.0,
+			"attack_range": 275.0,
 			"sprite_size": 74.0,
-			"melee_hit_radius": 195.0,
+			"melee_hit_radius": 225.0,
+			"melee_width": 96.0,
 			"knockback_force": 360.0,
 			"weapon_scene": weapon_scene_res,
 			"texture": hammer_tex,
@@ -206,6 +290,7 @@ func _get_weapon_catalog() -> Array[Dictionary]:
 			"kind": "weapon",
 			"name": "Pond Harpoon",
 			"weapon_type": "ranged",
+			"melee_style": "thrust",
 			"role_label": "RANGED • PIERCE",
 			"base_cost": 25,
 			"base_damage": 18.0,
@@ -225,6 +310,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
 	add_to_group(shop_ui_group)
+	reload_catalogs()
 	_ensure_layout()
 
 	if reroll_button and not reroll_button.pressed.is_connected(_on_reroll_pressed):
@@ -250,7 +336,7 @@ func _ensure_layout() -> void:
 	var bg := get_node_or_null("Background") as ColorRect
 	if bg:
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		bg.color = Color(0.061, 0.07, 0.426, 1.0)
+		bg.color = Color(0.06, 0.07, 0.09, 0.92)
 
 	var margin := get_node_or_null("RootMargin") as MarginContainer
 	if margin:
@@ -558,12 +644,12 @@ func _make_random_offer(forced_kind: String = "") -> Dictionary:
 		for w in _get_weapon_catalog():
 			pool.append(w)
 	elif forced_kind == "item":
-		for it in SHOP_CATALOG:
+		for it in _get_item_catalog():
 			pool.append(it)
 	else:
 		for w in _get_weapon_catalog():
 			pool.append(w)
-		for it in SHOP_CATALOG:
+		for it in _get_item_catalog():
 			pool.append(it)
 
 	var template: Dictionary = pool[randi() % pool.size()].duplicate(true)

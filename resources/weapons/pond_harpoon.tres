@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://cfvaqm2uuekyn"]
+
+[ext_resource type="Script" uid="uid://w28gb5586jla" path="res://scripts/resources/weapon_data.gd" id="1_2d2we"]
+[ext_resource type="Texture2D" uid="uid://5psvhumqgvkn" path="res://assets/weapons/pond_harpoon.png" id="2_3rwso"]
+[ext_resource type="PackedScene" uid="uid://cs0ae7fr08h56" path="res://scenes/weapon.tscn" id="2_pdkun"]
+
+[resource]
+script = ExtResource("1_2d2we")
+id = "pond_harpoon"
+weapon_name = "Pond Harpoon"
+base_cost = 24
+base_damage = 17.0
+attack_cooldown = 0.95
+attack_range = 480.0
+knockback_force = 260.0
+pierce_count = 2
+texture = ExtResource("2_3rwso")
+throw_weapon_sprite = true
+stat_mods = {
+"attack_speed": -3.0,
+"crit_chance": 3.0,
+"ranged_damage": 1.0
+}
+metadata/_custom_type_script = "uid://w28gb5586jla"

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemData" format=3 uid="uid://cybtln65sgol8"]
+
+[ext_resource type="Script" uid="uid://dbxpfo03hn11o" path="res://scripts/resources/item_data.gd" id="1_vn7j1"]
+
+[resource]
+script = ExtResource("1_vn7j1")
+id = "sharp_reed"
+item_name = "Sharp Reed"
+base_cost = 17
+stat_mods = {
+"crit_chance": 4.0,
+"damage": 5.0
+}
+metadata/_custom_type_script = "uid://dbxpfo03hn11o"

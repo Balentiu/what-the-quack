@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3 uid="uid://n00iyydgb0np"]
+
+[ext_resource type="Script" uid="uid://w28gb5586jla" path="res://scripts/resources/weapon_data.gd" id="1_qn4ov"]
+[ext_resource type="PackedScene" uid="uid://cs0ae7fr08h56" path="res://scenes/weapon.tscn" id="2_8w3fa"]
+[ext_resource type="Texture2D" uid="uid://dk1q8am45btgx" path="res://assets/weapons/reed_stick.png" id="2_13u6g"]
+
+[resource]
+script = ExtResource("1_qn4ov")
+id = "reed_stick"
+weapon_name = "Reed Stick"
+weapon_type = "melee"
+role_label = "MELEE"
+base_damage = 14.0
+attack_cooldown = 0.62
+attack_range = 270.0
+knockback_force = 220.0
+melee_hit_radius = 230.0
+melee_width = 44.0
+texture = ExtResource("2_13u6g")
+stat_mods = {
+"attack_speed": 2.0,
+"melee_damage": 1.0
+}
+metadata/_custom_type_script = "uid://w28gb5586jla"

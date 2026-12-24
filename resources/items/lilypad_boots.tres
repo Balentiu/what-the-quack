@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemData" format=3 uid="uid://to8iodwfbnk0"]
+
+[ext_resource type="Script" uid="uid://dbxpfo03hn11o" path="res://scripts/resources/item_data.gd" id="1_1ab26"]
+
+[resource]
+script = ExtResource("1_1ab26")
+id = "lilypad_boots"
+item_name = "Lilypad Boots"
+base_cost = 14
+stat_mods = {
+"dodge": 3.0,
+"speed": 5.0
+}
+metadata/_custom_type_script = "uid://dbxpfo03hn11o"
