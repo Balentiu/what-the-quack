@@ -3,12 +3,20 @@ extends Node2D
 @export var max_hp: float = 30.0
 @export var move_speed: float = 115.0
 @export var contact_damage: float = 10.0
-@export var contact_radius: float = 46.0
+@export var contact_radius: float = 56.0
 @export var damage_cooldown: float = 0.75
 @export var knockback_friction: float = 900.0
 @export var enemy_scale: float = 1.45
+
+@export_group("Drops")
 @export var coin_scene: PackedScene = preload("res://scenes/coin.tscn")
+@export_range(0.0, 1.0) var coin_drop_chance: float = 0.72
+@export var min_coins: int = 1
+@export var max_coins: int = 3
 @export var xp_scene: PackedScene = preload("res://scenes/xp_crumb.tscn")
+@export_range(0.0, 1.0) var xp_drop_chance: float = 0.80
+@export var min_xp_drops: int = 1
+@export var max_xp_drops: int = 2
 @export var blood_scene: PackedScene = null
 
 var hp: float = 30.0
@@ -87,19 +95,49 @@ func _physics_process(delta: float) -> void:
 			chase_vel = dir * move_speed
 			_update_facing(dir.x)
 
-		if dist <= contact_radius and _contact_timer <= 0.0:
-			_deal_contact_damage()
-
 	knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, knockback_friction * delta)
 	var total_vel := chase_vel + knockback_velocity
 
+	var hit_player_physically := false
 	var self_node: Node = self
 	if self_node is CharacterBody2D:
 		var body := self_node as CharacterBody2D
 		body.velocity = total_vel
 		body.move_and_slide()
+		hit_player_physically = _check_slide_player_collision(body)
 	else:
 		global_position += total_vel * delta
+
+	if _player != null and is_instance_valid(_player) and _contact_timer <= 0.0:
+		var current_dist := global_position.distance_to(_player.global_position)
+		var effective_radius := contact_radius * maxf(1.0, absf(scale.x))
+		if hit_player_physically or current_dist <= effective_radius or _check_area_player_overlap():
+			_deal_contact_damage()
+
+func _check_slide_player_collision(body: CharacterBody2D) -> bool:
+	for i in range(body.get_slide_collision_count()):
+		var col := body.get_slide_collision(i)
+		if col == null:
+			continue
+		var collider := col.get_collider()
+		if collider != null and (collider == _player or (collider is Node and (collider as Node).is_in_group("player"))):
+			return true
+	return false
+
+func _check_area_player_overlap() -> bool:
+	for child in get_children():
+		if child is Area2D:
+			var area := child as Area2D
+			for body in area.get_overlapping_bodies():
+				if body == _player or body.is_in_group("player"):
+					return true
+			for other_area in area.get_overlapping_areas():
+				if other_area == _player or other_area.is_in_group("player"):
+					return true
+				var p := other_area.get_parent()
+				if p != null and (p == _player or p.is_in_group("player")):
+					return true
+	return false
 
 func _update_facing(dir_x: float) -> void:
 	if _sprite == null or absf(dir_x) < 0.05:
@@ -113,10 +151,19 @@ func _deal_contact_damage() -> void:
 	if _player == null or not is_instance_valid(_player):
 		return
 	_contact_timer = damage_cooldown
+
 	if _player.has_method("take_damage"):
 		_player.take_damage(contact_damage)
+	elif _player.has_method("hurt"):
+		_player.hurt(contact_damage)
+	elif _player.has_method("apply_damage"):
+		_player.apply_damage(contact_damage)
+	elif "current_hp" in _player:
+		_player.current_hp = maxf(0.0, float(_player.current_hp) - contact_damage)
 	elif "hp" in _player:
 		_player.hp = maxf(0.0, float(_player.hp) - contact_damage)
+	else:
+		push_warning("EnemyChaser: Player nu are metoda take_damage() sau proprietatea hp/current_hp!")
 
 func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, is_crit: bool = false) -> void:
 	if _is_dead:
@@ -211,14 +258,31 @@ func _spawn_drops() -> void:
 	if parent_node == null:
 		return
 
-	if coin_scene != null:
-		var coin := coin_scene.instantiate()
-		parent_node.add_child(coin)
-		if coin is Node2D:
-			(coin as Node2D).global_position = global_position + Vector2(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0))
+	var coin_count := _roll_drop_count(coin_drop_chance, min_coins, max_coins)
+	for _i in range(coin_count):
+		_spawn_single_pickup(coin_scene, parent_node)
 
-	if xp_scene != null:
-		var xp := xp_scene.instantiate()
-		parent_node.add_child(xp)
-		if xp is Node2D:
-			(xp as Node2D).global_position = global_position + Vector2(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0))
+	var xp_count := _roll_drop_count(xp_drop_chance, min_xp_drops, max_xp_drops)
+	for _i in range(xp_count):
+		_spawn_single_pickup(xp_scene, parent_node)
+
+func _roll_drop_count(chance: float, min_count: int, max_count: int) -> int:
+	if randf() > chance or max_count <= 0:
+		return 0
+	var low := maxi(1, min_count)
+	var high := maxi(low, max_count)
+	if low == high:
+		return low
+	var t := pow(randf(), 1.8)
+	return clampi(low + int(floor(t * float(high - low + 1))), low, high)
+
+func _spawn_single_pickup(scene: PackedScene, parent_node: Node) -> void:
+	if scene == null or parent_node == null:
+		return
+	var pickup := scene.instantiate()
+	if pickup is Node2D:
+		var angle := randf() * TAU
+		var radius := randf_range(6.0, 22.0)
+		var spawn_pos := global_position + Vector2.from_angle(angle) * radius
+		(pickup as Node2D).position = (parent_node as Node2D).to_local(spawn_pos) if parent_node is Node2D else spawn_pos
+	parent_node.add_child.call_deferred(pickup)

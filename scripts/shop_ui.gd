@@ -2,6 +2,12 @@ extends CanvasLayer
 
 signal shop_closed
 
+@export_group("Stats UI")
+@export var stat_icons_sheet: Texture2D = null
+@export var stat_grid_cols: int = 3
+@export var stat_grid_rows: int = 4
+@export var stat_icon_size: int = 28
+
 @export var hud_path: NodePath
 @export var shop_ui_group: StringName = &"shop_ui"
 @export var sell_refund_ratio: float = 0.50
@@ -38,6 +44,10 @@ var _custom_go_button: Button = null
 
 var _cached_weapon_catalog: Array[Dictionary] = []
 var _cached_item_catalog: Array[Dictionary] = []
+var _stat_icon_textures: Dictionary = {}
+
+const STAT_ICON_SHEET_PATH := "res://assets/ui/stat_icons.png"
+const STAT_SINGLE_ICONS_DIR := "res://assets/ui/stats/"
 
 const RARITY_ORDER: Array[String] = ["common", "uncommon", "rare", "legendary"]
 
@@ -306,11 +316,123 @@ func _build_fallback_weapon_catalog() -> Array[Dictionary]:
 		}
 	]
 
+func _load_stat_icons() -> void:
+	_stat_icon_textures.clear()
+	var sheet_tex: Texture2D = stat_icons_sheet
+
+	if sheet_tex == null and ResourceLoader.exists(STAT_ICON_SHEET_PATH):
+		sheet_tex = load(STAT_ICON_SHEET_PATH) as Texture2D
+
+	if sheet_tex == null:
+		sheet_tex = _find_stat_sheet_in_assets("res://assets")
+
+	var sheet_img: Image = null
+	if sheet_tex != null:
+		sheet_img = _prepare_readable_image(sheet_tex)
+		if sheet_img != null:
+			sheet_tex = ImageTexture.create_from_image(sheet_img)
+
+	var cols := maxi(1, stat_grid_cols)
+	var rows := maxi(1, stat_grid_rows)
+	var cell_w := float(sheet_tex.get_width()) / float(cols) if sheet_tex != null else 0.0
+	var cell_h := float(sheet_tex.get_height()) / float(rows) if sheet_tex != null else 0.0
+
+	for i in range(STAT_LABELS.size()):
+		var key: String = str(STAT_LABELS[i]["key"])
+		var single_path := STAT_SINGLE_ICONS_DIR + key + ".png"
+		if ResourceLoader.exists(single_path):
+			var single_tex := load(single_path) as Texture2D
+			if single_tex != null:
+				_stat_icon_textures[key] = single_tex
+				continue
+
+		if sheet_tex != null and cell_w > 0.0 and cell_h > 0.0:
+			var col := i % cols
+			var row := int(floor(float(i) / float(cols)))
+			var raw_rect := Rect2i(
+				int(round(float(col) * cell_w)),
+				int(round(float(row) * cell_h)),
+				int(round(cell_w)),
+				int(round(cell_h))
+			)
+			var tight_rect := _get_tight_opaque_rect(sheet_img, raw_rect) if sheet_img != null else raw_rect
+			var atlas := AtlasTexture.new()
+			atlas.atlas = sheet_tex
+			atlas.region = Rect2(tight_rect)
+			_stat_icon_textures[key] = atlas
+
+func _find_stat_sheet_in_assets(dir_path: String) -> Texture2D:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return null
+
+	var subdirs: Array[String] = []
+	dir.list_dir_begin()
+	var fname := dir.get_next()
+	while fname != "":
+		if not fname.begins_with("."):
+			if dir.current_is_dir():
+				subdirs.append(dir_path.path_join(fname))
+			else:
+				var lower := fname.to_lower()
+				if (lower.ends_with(".png") or lower.ends_with(".webp")) and ("stat" in lower or "icon" in lower):
+					var tex := load(dir_path.path_join(fname)) as Texture2D
+					if tex != null:
+						dir.list_dir_end()
+						return tex
+		fname = dir.get_next()
+	dir.list_dir_end()
+
+	for sub in subdirs:
+		var found := _find_stat_sheet_in_assets(sub)
+		if found != null:
+			return found
+	return null
+
+func _prepare_readable_image(tex: Texture2D) -> Image:
+	var img := tex.get_image()
+	if img == null:
+		return null
+	if img.is_compressed():
+		img.decompress()
+	if img.detect_alpha() == Image.ALPHA_NONE:
+		img.convert(Image.FORMAT_RGBA8)
+		for y in range(img.get_height()):
+			for x in range(img.get_width()):
+				var c := img.get_pixel(x, y)
+				if c.r > 0.96 and c.g > 0.96 and c.b > 0.96:
+					img.set_pixel(x, y, Color(1.0, 1.0, 1.0, 0.0))
+	return img
+
+func _get_tight_opaque_rect(img: Image, cell: Rect2i) -> Rect2i:
+	var x0 := clampi(cell.position.x, 0, img.get_width())
+	var y0 := clampi(cell.position.y, 0, img.get_height())
+	var x1 := clampi(cell.end.x, 0, img.get_width())
+	var y1 := clampi(cell.end.y, 0, img.get_height())
+
+	var min_x := x1
+	var min_y := y1
+	var max_x := x0 - 1
+	var max_y := y0 - 1
+
+	for y in range(y0, y1):
+		for x in range(x0, x1):
+			if img.get_pixel(x, y).a > 0.1:
+				if x < min_x: min_x = x
+				if x > max_x: max_x = x
+				if y < min_y: min_y = y
+				if y > max_y: max_y = y
+
+	if max_x < min_x or max_y < min_y:
+		return cell
+	return Rect2i(min_x, min_y, max_x - min_x + 1, max_y - min_y + 1)
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
 	add_to_group(shop_ui_group)
 	reload_catalogs()
+	_load_stat_icons()
 	_ensure_layout()
 
 	if reroll_button and not reroll_button.pressed.is_connected(_on_reroll_pressed):
@@ -1146,6 +1268,9 @@ func _refresh_stats_panel() -> void:
 	if stats_list_vbox == null or _player == null or not ("stats" in _player):
 		return
 
+	if _stat_icon_textures.is_empty():
+		_load_stat_icons()
+
 	stats_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stats_list_vbox.add_theme_constant_override("separation", 8)
 
@@ -1158,6 +1283,7 @@ func _refresh_stats_panel() -> void:
 	header.add_theme_font_size_override("font_size", 24)
 	stats_list_vbox.add_child(header)
 
+	var icon_px := float(maxi(16, stat_icon_size))
 	var p_stats: Dictionary = _player.stats
 	for entry in STAT_LABELS:
 		var key: String = str(entry["key"])
@@ -1168,15 +1294,31 @@ func _refresh_stats_panel() -> void:
 
 		var row := HBoxContainer.new()
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 10)
+
+		var icon_tex := _stat_icon_textures.get(key, null) as Texture2D
+		if icon_tex != null:
+			var icon_rect := TextureRect.new()
+			icon_rect.texture = icon_tex
+			icon_rect.custom_minimum_size = Vector2(icon_px, icon_px)
+			icon_rect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			row.add_child(icon_rect)
 
 		var name_lbl := Label.new()
 		name_lbl.text = "%s%s" % ["% " if unit_txt == "%" else "", label_txt]
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_lbl.add_theme_font_size_override("font_size", 16)
 
 		var val_lbl := Label.new()
 		val_lbl.text = _format_num(raw_val)
 		val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		val_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		val_lbl.add_theme_font_size_override("font_size", 16)
 
 		var row_color := Color(0.72, 0.75, 0.80, 1.0)

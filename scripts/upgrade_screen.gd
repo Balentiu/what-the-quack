@@ -7,6 +7,7 @@ signal upgrades_completed
 @onready var reroll_button: Button = $CenterContainer/MainVBox/RerollButton
 
 var _player: Node = null
+var _stats_panel: StatsPanel = null
 var _current_wave: int = 1
 var _rerolls_used: int = 0
 var _current_offers: Array[Dictionary] = []
@@ -37,6 +38,11 @@ const TIER_COLORS: Array[Color] = [
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
+
+	_stats_panel = StatsPanel.new()
+	_stats_panel.name = "UpgradeStatsPanel"
+	add_child(_stats_panel)
+
 	_ensure_centered_layout()
 	if reroll_button and not reroll_button.pressed.is_connected(_on_reroll_pressed):
 		reroll_button.pressed.connect(_on_reroll_pressed)
@@ -46,9 +52,18 @@ func _ensure_centered_layout() -> void:
 	if bg:
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	if _stats_panel != null and is_instance_valid(_stats_panel):
+		_stats_panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+		_stats_panel.offset_left = -316.0
+		_stats_panel.offset_right = -36.0
+		_stats_panel.offset_top = 22.0
+		_stats_panel.offset_bottom = -28.0
+
 	var center := get_node_or_null("CenterContainer") as Control
 	if center:
 		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		center.offset_left = 36.0
+		center.offset_right = -338.0
 
 	var main_vbox := get_node_or_null("CenterContainer/MainVBox") as Control
 	if main_vbox:
@@ -67,6 +82,10 @@ func open_upgrades(player: Node, wave_number: int) -> void:
 	if _player == null or not is_instance_valid(_player):
 		upgrades_completed.emit()
 		return
+
+	if _player.has_signal("stats_changed"):
+		if not _player.stats_changed.is_connected(_refresh_stats_panel):
+			_player.stats_changed.connect(_refresh_stats_panel)
 
 	if not _has_pending_levels():
 		upgrades_completed.emit()
@@ -129,6 +148,13 @@ func _generate_offers() -> void:
 			"value": val
 		})
 
+func _refresh_stats_panel() -> void:
+	if _stats_panel == null or not is_instance_valid(_stats_panel):
+		return
+	if "_player" in _stats_panel:
+		_stats_panel._player = _player
+	_stats_panel.refresh()
+
 func _refresh_ui() -> void:
 	var choices_left: int = 0
 	if _player != null and "pending_level_ups" in _player:
@@ -165,6 +191,8 @@ func _refresh_ui() -> void:
 		var captured_idx: int = i
 		card.pressed.connect(func(): _on_card_selected(captured_idx))
 		cards_hbox.add_child(card)
+
+	_refresh_stats_panel()
 
 func _format_value(val: float, unit: String) -> String:
 	if abs(val - round(val)) < 0.001:
