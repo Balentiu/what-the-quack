@@ -191,8 +191,11 @@ func spawn_enemy() -> void:
 	if enemy is Node2D:
 		(enemy as Node2D).global_position = _pick_spawn_position()
 
-	var wave_mult := 1.0 + float(maxi(0, _current_wave - 1)) * 0.18
-	if "max_hp" in enemy:
-		enemy.max_hp = round(float(enemy.max_hp) * wave_mult)
-	if "hp" in enemy:
-		enemy.hp = float(enemy.max_hp) if "max_hp" in enemy else round(float(enemy.hp) * wave_mult)
+	if enemy.has_method("apply_wave_scaling"):
+		enemy.apply_wave_scaling(_current_wave)
+	else:
+		var wave_mult := 1.0 + float(maxi(0, _current_wave - 1)) * 0.22
+		if "max_hp" in enemy:
+			enemy.max_hp = round(float(enemy.max_hp) * wave_mult)
+		if "hp" in enemy:
+			enemy.hp = float(enemy.max_hp) if "max_hp" in enemy else round(float(enemy.hp) * wave_mult)

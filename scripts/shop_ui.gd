@@ -67,7 +67,7 @@ const RARITY_CONFIG: Dictionary = {
 		"border": Color(0.28, 0.84, 0.44, 1.0),
 		"bg": Color(0.11, 0.18, 0.14, 0.96),
 		"text": Color(0.36, 0.92, 0.52, 1.0),
-		"stat_mult": 1.35,
+		"stat_mult": 1.50, # <-- era 1.35
 		"cost_mult": 1.55
 	},
 	"rare": {
@@ -76,7 +76,7 @@ const RARITY_CONFIG: Dictionary = {
 		"border": Color(0.26, 0.62, 0.98, 1.0),
 		"bg": Color(0.11, 0.15, 0.22, 0.96),
 		"text": Color(0.42, 0.74, 1.0, 1.0),
-		"stat_mult": 1.75,
+		"stat_mult": 2.05, # <-- era 1.75
 		"cost_mult": 2.25
 	},
 	"legendary": {
@@ -85,7 +85,7 @@ const RARITY_CONFIG: Dictionary = {
 		"border": Color(0.96, 0.34, 0.28, 1.0),
 		"bg": Color(0.21, 0.11, 0.12, 0.96),
 		"text": Color(1.0, 0.46, 0.38, 1.0),
-		"stat_mult": 2.35,
+		"stat_mult": 2.85, # <-- era 2.35
 		"cost_mult": 3.30
 	}
 }
@@ -246,9 +246,9 @@ func _build_fallback_weapon_catalog() -> Array[Dictionary]:
 			"weapon_type": "ranged",
 			"melee_style": "thrust",
 			"role_label": "RANGED",
-			"base_cost": 15,
-			"base_damage": 12.0,
-			"attack_cooldown": 0.55,
+			"base_cost": 14,
+			"base_damage": 10.0,
+			"attack_cooldown": 0.62,
 			"attack_range": 420.0,
 			"weapon_scene": weapon_scene_res,
 			"texture": watergun_tex,
@@ -263,8 +263,8 @@ func _build_fallback_weapon_catalog() -> Array[Dictionary]:
 			"melee_style": "thrust",
 			"role_label": "MELEE • THRUST",
 			"base_cost": 15,
-			"base_damage": 15.0,
-			"attack_cooldown": 0.65,
+			"base_damage": 16.0,
+			"attack_cooldown": 0.55,
 			"attack_range": 275.0,
 			"sprite_size": 74.0,
 			"melee_hit_radius": 235.0,
@@ -283,8 +283,8 @@ func _build_fallback_weapon_catalog() -> Array[Dictionary]:
 			"melee_style": "sweep",
 			"role_label": "MELEE • SWEEP",
 			"base_cost": 22,
-			"base_damage": 22.0,
-			"attack_cooldown": 1.05,
+			"base_damage": 26.0,
+			"attack_cooldown": 1.00,
 			"attack_range": 275.0,
 			"sprite_size": 74.0,
 			"melee_hit_radius": 225.0,
@@ -302,9 +302,9 @@ func _build_fallback_weapon_catalog() -> Array[Dictionary]:
 			"weapon_type": "ranged",
 			"melee_style": "thrust",
 			"role_label": "RANGED • PIERCE",
-			"base_cost": 25,
-			"base_damage": 18.0,
-			"attack_cooldown": 0.90,
+			"base_cost": 24,
+			"base_damage": 17.0,
+			"attack_cooldown": 0.88,
 			"attack_range": 480.0,
 			"pierce_count": 2,
 			"sprite_size": 74.0,
@@ -704,8 +704,8 @@ func open_shop(wave_number: int = 1) -> void:
 	_refresh_all()
 
 func _get_reroll_cost() -> int:
-	var increase: int = max(1, int(floor(0.40 * float(_current_wave))))
-	var first_price: int = int(floor(float(_current_wave) * 0.75)) + increase
+	var increase: int = max(1, int(floor(0.35 * float(_current_wave))))
+	var first_price: int = max(1, int(floor(float(_current_wave) * 0.50)))
 	return first_price + (_rerolls_used * increase)
 
 func _roll_rarity_for_wave() -> String:
@@ -743,7 +743,7 @@ func _apply_rarity_scaling(item: Dictionary, rarity_key: String) -> Dictionary:
 		item["base_damage"] = round(float(item["base_damage"]) * stat_mult)
 
 	if item.has("attack_cooldown") and rarity_key != "common":
-		var cd_bonus: float = 1.0 - (0.04 * float(int(cfg.get("tier", 1)) - 1))
+		var cd_bonus: float = 1.0 - (0.06 * float(int(cfg.get("tier", 1)) - 1))
 		item["attack_cooldown"] = maxf(0.15, snappedf(float(item["attack_cooldown"]) * cd_bonus, 0.01))
 
 	var mods: Dictionary = item.get("stat_mods", {}).duplicate(true)
@@ -755,7 +755,7 @@ func _apply_rarity_scaling(item: Dictionary, rarity_key: String) -> Dictionary:
 		mods[k] = scaled_v
 	item["stat_mods"] = mods
 
-	var wave_mult: float = 1.0 + max(0, _current_wave - 1) * 0.15
+	var wave_mult: float = 1.0 + max(0, _current_wave - 1) * 0.10
 	var base_cost: int = int(item.get("base_cost", 10))
 	item["cost"] = max(1, int(round(float(base_cost) * cost_mult * wave_mult)))
 	return item

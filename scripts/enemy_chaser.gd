@@ -1,8 +1,8 @@
 extends Node2D
 
-@export var max_hp: float = 30.0
+@export var max_hp: float = 28.0
 @export var move_speed: float = 115.0
-@export var contact_damage: float = 10.0
+@export var contact_damage: float = 6.0
 @export var contact_radius: float = 56.0
 @export var damage_cooldown: float = 0.75
 @export var knockback_friction: float = 900.0
@@ -37,6 +37,13 @@ func _ready() -> void:
 	_sprite = _find_visual_node(self)
 	_resolve_blood_scene()
 	_resolve_player()
+	
+func apply_wave_scaling(wave: int) -> void:
+	var w := maxi(1, wave)
+	max_hp = round(max_hp * (1.0 + float(w - 1) * 0.22))
+	hp = max_hp
+	contact_damage = round(contact_damage * (1.0 + float(w - 1) * 0.12))
+	move_speed = move_speed * minf(1.45, 1.0 + float(w - 1) * 0.03)
 
 func _resolve_blood_scene() -> void:
 	if blood_scene != null:
@@ -224,6 +231,13 @@ func _flash_hit() -> void:
 	_sprite.modulate = Color(1.0, 0.25, 0.25, 1.0)
 	var tw := create_tween()
 	tw.tween_property(_sprite, "modulate", Color.WHITE, 0.12)
+
+func die_without_loot() -> void:
+	if _is_dead:
+		return
+	_is_dead = true
+	remove_from_group("enemies")
+	queue_free()
 
 func die() -> void:
 	if _is_dead:

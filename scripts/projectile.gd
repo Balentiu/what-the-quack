@@ -8,6 +8,7 @@ extends Area2D
 
 var direction: Vector2 = Vector2.RIGHT
 var is_crit: bool = false
+var owner_player: Node = null
 var _hit_enemy_ids: Dictionary = {}
 
 func _ready() -> void:
@@ -58,6 +59,9 @@ func _try_hit_target(raw_target: Node) -> void:
 			enemy.take_damage(damage)
 	elif "hp" in enemy:
 		enemy.hp -= damage
+
+	if owner_player != null and is_instance_valid(owner_player) and owner_player.has_method("on_enemy_hit"):
+		owner_player.on_enemy_hit()
 
 	if pierce_count > 0:
 		pierce_count -= 1

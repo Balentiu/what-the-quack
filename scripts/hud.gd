@@ -19,7 +19,7 @@ var _player: Node = null
 var _upgrade_screen: Node = null
 var _starter_select: Node = null
 var current_wave: int = 1
-var wave_time_left: float = 30.0
+var wave_time_left: float = 20.0
 var is_wave_active: bool = false
 var _is_cleaning_wave: bool = false
 var _waiting_for_starter_weapon: bool = false
@@ -28,13 +28,20 @@ var _active_pickups: Array[Node] = []
 func _ready() -> void:
 	add_to_group("hud")
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	wave_time_left = wave_duration
+	wave_time_left = _get_wave_duration(current_wave)
 	is_wave_active = false
 	_try_bind_player()
 	_try_bind_upgrade_screen()
 	_try_bind_starter_select()
 	_update_wave_label()
 	call_deferred("_begin_initial_flow")
+
+func _get_wave_duration(wave: int) -> float:
+	if wave == 1:
+		return 20.0
+	elif wave == 2:
+		return 25.0
+	return minf(45.0, wave_duration + float(maxi(0, wave - 3)) * 2.5)
 
 func _process(delta: float) -> void:
 	if _player == null or not is_instance_valid(_player):
@@ -134,7 +141,7 @@ func _on_starter_weapon_chosen(_weapon_data: Dictionary) -> void:
 
 func _start_first_wave_now() -> void:
 	current_wave = 1
-	wave_time_left = wave_duration
+	wave_time_left = _get_wave_duration(current_wave)
 	is_wave_active = true
 	_is_cleaning_wave = false
 	get_tree().paused = false
@@ -228,7 +235,7 @@ func _on_upgrades_completed() -> void:
 
 func start_next_wave() -> void:
 	current_wave += 1
-	wave_time_left = wave_duration
+	wave_time_left = _get_wave_duration(current_wave)
 	is_wave_active = true
 	_is_cleaning_wave = false
 	get_tree().paused = false

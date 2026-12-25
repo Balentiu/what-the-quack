@@ -66,6 +66,10 @@ func _ready() -> void:
 	stats["max_hp"] = max_hp
 	current_hp = max_hp
 	speed = base_speed
+	if left_foot:
+		left_foot_start_x = left_foot.position.x
+	if right_foot:
+		right_foot_start_x = right_foot.position.x
 	add_to_group("player")
 	visuals.rotation = 0.0
 	hp_changed.emit(current_hp, max_hp)
@@ -79,33 +83,29 @@ func _physics_process(delta: float) -> void:
 	var direction := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	velocity = direction * speed
 	move_and_slide()
-	
+
 	if direction.x != 0:
 		current_facing = -sign(direction.x)
-	
+
 	if direction.length() > 0:
 		water_trail.emitting = true
 		anim_time += delta * move_bounce_speed
-		
+
 		var wave: float = abs(sin(anim_time))
 		visuals.scale.y = 1.0 - (wave * move_squash)
 		visuals.scale.x = current_facing * (1.0 + (wave * move_squash * 0.5))
 		visuals.position.y = -wave * jump_height
-		left_foot.position.x = sin(anim_time) * leg_swing_amount
-		right_foot.position.x = -sin(anim_time) * leg_swing_amount
 		if left_foot and right_foot:
 			left_foot.position.x = left_foot_start_x + (sin(anim_time) * leg_swing_amount)
 			right_foot.position.x = right_foot_start_x - (sin(anim_time) * leg_swing_amount)
 	else:
 		water_trail.emitting = false
 		anim_time += delta * idle_bounce_speed
-		
-		var wave: float = (sin(anim_time) + 1.0) * 0.5 
+
+		var wave: float = (sin(anim_time) + 1.0) * 0.5
 		visuals.scale.y = 1.0 - (wave * idle_squash)
 		visuals.scale.x = current_facing * (1.0 + (wave * idle_squash * 0.4))
 		visuals.position.y = lerp(visuals.position.y, 0.0, delta * 15.0)
-		left_foot.position.x = lerp(left_foot.position.x, -10.0, delta * 15.0)
-		right_foot.position.x = lerp(right_foot.position.x, 10.0, delta * 15.0)
 		if left_foot and right_foot:
 			left_foot.position.x = lerp(left_foot.position.x, left_foot_start_x, delta * 15.0)
 			right_foot.position.x = lerp(right_foot.position.x, right_foot_start_x, delta * 15.0)
@@ -121,6 +121,14 @@ func _process_hp_regen(delta: float) -> void:
 		var heal_amount: float = floor(_regen_timer)
 		_regen_timer -= heal_amount
 		current_hp = min(max_hp, current_hp + heal_amount)
+		hp_changed.emit(current_hp, max_hp)
+
+func on_enemy_hit() -> void:
+	var ls: float = clampf(stats.get("life_steal", 0.0), 0.0, 80.0)
+	if ls <= 0.0 or current_hp >= max_hp or current_hp <= 0.0:
+		return
+	if randf() * 100.0 < ls:
+		current_hp = minf(max_hp, current_hp + 1.0)
 		hp_changed.emit(current_hp, max_hp)
 
 func equip_cosmetics(skin_tex: Texture2D, hat_tex: Texture2D, acc_tex: Texture2D) -> void:
@@ -144,14 +152,14 @@ func take_damage(amount: float) -> void:
 	current_hp = max(current_hp - final_damage, 0.0)
 	hp_changed.emit(current_hp, max_hp)
 	is_invulnerable = true
-	
+
 	modulate = Color(1.0, 0.4, 0.4, 1.0)
 	var flash_tween = create_tween()
 	flash_tween.tween_property(self, "modulate", Color.WHITE, 0.2)
-	
+
 	var timer = get_tree().create_timer(invuln_time)
 	timer.timeout.connect(func(): is_invulnerable = false)
-	
+
 	if current_hp <= 0.0:
 		_die()
 
@@ -208,7 +216,7 @@ func modify_stat(stat_key: String, delta_value: float) -> void:
 
 func get_effective_dodge() -> float:
 	return clamp(stats.get("dodge", 0.0), 0.0, 60.0)
-	
+
 func equip_weapon(weapon_data: Dictionary) -> bool:
 	if equipped_weapons.size() >= max_weapon_slots:
 		return false
@@ -223,7 +231,7 @@ func equip_weapon(weapon_data: Dictionary) -> bool:
 	refresh_equipped_weapons()
 	weapons_changed.emit()
 	return true
-	
+
 func refresh_equipped_weapons() -> void:
 	if weapon_slots_root == null:
 		weapon_slots_root = get_node_or_null("WeaponSlots")

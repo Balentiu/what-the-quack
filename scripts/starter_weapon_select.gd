@@ -31,8 +31,8 @@ func _get_default_starter_options() -> Array[Dictionary]:
 			"name": "Watergun",
 			"weapon_type": "ranged",
 			"role_label": "RANGED",
-			"base_damage": 12.0,
-			"attack_cooldown": 0.55,
+			"base_damage": 10.0,
+			"attack_cooldown": 0.62,
 			"attack_range": 420.0,
 			"weapon_scene": weapon_scene_res,
 			"use_watergun_node": true,
@@ -44,13 +44,15 @@ func _get_default_starter_options() -> Array[Dictionary]:
 			"kind": "weapon",
 			"name": "Reed Stick",
 			"weapon_type": "melee",
-			"role_label": "MELEE",
-			"base_damage": 15.0,
-			"attack_cooldown": 0.65,
-			"attack_range": 150.0,
-			"sprite_size": 108.0,
-			"melee_hit_radius": 115.0,
-			"knockback_force": 160.0,
+			"melee_style": "thrust",
+			"role_label": "MELEE • THRUST",
+			"base_damage": 16.0,
+			"attack_cooldown": 0.55,
+			"attack_range": 275.0,
+			"sprite_size": 74.0,
+			"melee_hit_radius": 235.0,
+			"melee_width": 44.0,
+			"knockback_force": 220.0,
 			"weapon_scene": weapon_scene_res,
 			"use_watergun_node": false,
 			"texture": reed_tex,
@@ -61,13 +63,15 @@ func _get_default_starter_options() -> Array[Dictionary]:
 			"kind": "weapon",
 			"name": "Shell Hammer",
 			"weapon_type": "melee",
-			"role_label": "MELEE • HEAVY",
-			"base_damage": 22.0,
-			"attack_cooldown": 1.05,
-			"attack_range": 145.0,
-			"sprite_size": 108.0,
-			"melee_hit_radius": 130.0,
-			"knockback_force": 320.0,
+			"melee_style": "sweep",
+			"role_label": "MELEE • SWEEP",
+			"base_damage": 26.0,
+			"attack_cooldown": 1.00,
+			"attack_range": 275.0,
+			"sprite_size": 74.0,
+			"melee_hit_radius": 225.0,
+			"melee_width": 96.0,
+			"knockback_force": 360.0,
 			"weapon_scene": weapon_scene_res,
 			"use_watergun_node": false,
 			"texture": hammer_tex,
@@ -79,11 +83,11 @@ func _get_default_starter_options() -> Array[Dictionary]:
 			"name": "Pond Harpoon",
 			"weapon_type": "ranged",
 			"role_label": "RANGED • PIERCE",
-			"base_damage": 18.0,
-			"attack_cooldown": 0.90,
+			"base_damage": 17.0,
+			"attack_cooldown": 0.88,
 			"attack_range": 480.0,
 			"pierce_count": 2,
-			"sprite_size": 108.0,
+			"sprite_size": 74.0,
 			"throw_weapon_sprite": true,
 			"weapon_scene": weapon_scene_res,
 			"texture": harpoon_tex,
@@ -154,7 +158,7 @@ func _ensure_layout() -> void:
 		main_vbox.add_child(choices_hbox)
 	choices_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	choices_hbox.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	choices_hbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	choices_hbox.size_flags_vertical = Control.SIZE_FILL
 	choices_hbox.add_theme_constant_override("separation", 18)
 
 func open_starter_selection(player: Node, custom_options: Array[Dictionary] = []) -> void:
@@ -212,21 +216,23 @@ func _rebuild_buttons() -> void:
 	for i in range(_choices.size()):
 		var opt: Dictionary = _choices[i]
 		var card := VBoxContainer.new()
-		card.custom_minimum_size = Vector2(170, 0)
-		card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		card.custom_minimum_size = Vector2(180, 0)
+		card.size_flags_horizontal = Control.SIZE_FILL
+		card.size_flags_vertical = Control.SIZE_FILL
 		card.add_theme_constant_override("separation", 6)
 
 		var role_lbl := Label.new()
 		role_lbl.text = str(opt.get("role_label", str(opt.get("weapon_type", "WEAPON")).to_upper()))
 		role_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		role_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		role_lbl.custom_minimum_size = Vector2(0, 22)
 		role_lbl.add_theme_font_size_override("font_size", 12)
 		card.add_child(role_lbl)
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(150, 110)
-		btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		btn.custom_minimum_size = Vector2(180, 145)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
@@ -268,6 +274,8 @@ func _rebuild_buttons() -> void:
 		var stats_lbl := Label.new()
 		stats_lbl.text = _format_weapon_stats(opt)
 		stats_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stats_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		stats_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		stats_lbl.add_theme_font_size_override("font_size", 13)
 		card.add_child(stats_lbl)
 
@@ -287,7 +295,7 @@ func _on_choice_pressed(index: int) -> void:
 	visible = false
 	get_tree().paused = false
 	starter_weapon_chosen.emit(chosen)
-	
+
 func _format_stat_label(stat_key: String) -> String:
 	var key := stat_key.strip_edges().to_lower()
 	const CUSTOM_NAMES: Dictionary = {

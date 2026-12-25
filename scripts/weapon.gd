@@ -370,6 +370,8 @@ func _shoot_ranged(target: Node2D) -> void:
 		proj.set_damage(dmg)
 	if "is_crit" in proj:
 		proj.is_crit = is_crit
+	if "owner_player" in proj:
+		proj.owner_player = _player
 
 	if "direction" in proj:
 		proj.direction = dir
@@ -382,6 +384,10 @@ func _shoot_ranged(target: Node2D) -> void:
 
 	if pierce_count > 0 and "pierce_count" in proj:
 		proj.pierce_count = pierce_count
+
+	if "speed" in proj and "lifetime" in proj:
+		var spd: float = maxf(100.0, float(proj.speed))
+		proj.lifetime = clampf((_get_effective_range() * 1.15) / spd, 0.35, 3.5)
 
 	if throw_weapon_sprite and _use_custom_sprite and sprite != null and sprite.texture != null:
 		_apply_thrown_weapon_visual(proj, sprite.texture, aim_angle)
@@ -603,6 +609,9 @@ func _damage_enemy(enemy: Node2D, dmg: float, is_crit: bool = false) -> void:
 		enemy.hp -= dmg
 		if enemy.hp <= 0.0 and enemy.has_method("die"):
 			enemy.die()
+
+	if _player != null and is_instance_valid(_player) and _player.has_method("on_enemy_hit"):
+		_player.on_enemy_hit()
 
 	if not is_instance_valid(enemy):
 		return
