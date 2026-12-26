@@ -14,9 +14,7 @@ extends Node2D
 @export var pierce_count: int = 0
 @export var custom_sprite_max_size: float = 72.0
 @export var throw_weapon_sprite: bool = false
-@export var orbit_radius_x: float = 38.0
-@export var orbit_radius_y: float = 25.0
-@export var orbit_vertical_offset: float = -2.0
+@export var orbit_vertical_offset: float = 0.0
 
 @onready var watergun: Node2D = get_node_or_null("Watergun")
 @onready var muzzle: Marker2D = get_node_or_null("Watergun/Muzzle")
@@ -38,12 +36,12 @@ var _melee_area: Area2D = null
 var _melee_shape_node: CollisionShape2D = null
 
 const ORBIT_SLOTS_BY_COUNT: Dictionary = {
-	1: [Vector2(50.0, -4.0)],
-	2: [Vector2(50.0, -4.0), Vector2(-50.0, -4.0)],
-	3: [Vector2(50.0, -14.0), Vector2(-50.0, -14.0), Vector2(0.0, 34.0)],
-	4: [Vector2(48.0, -24.0), Vector2(-48.0, -24.0), Vector2(48.0, 20.0), Vector2(-48.0, 20.0)],
-	5: [Vector2(52.0, -10.0), Vector2(-52.0, -10.0), Vector2(36.0, -34.0), Vector2(-36.0, -34.0), Vector2(0.0, 34.0)],
-	6: [Vector2(54.0, -4.0), Vector2(-54.0, -4.0), Vector2(38.0, -32.0), Vector2(-38.0, -32.0), Vector2(38.0, 24.0), Vector2(-38.0, 24.0)]
+	1: [Vector2(42.0, 6.0)],
+	2: [Vector2(44.0, 6.0), Vector2(-44.0, 6.0)],
+	3: [Vector2(44.0, 8.0), Vector2(-44.0, 8.0), Vector2(0.0, -44.0)],
+	4: [Vector2(42.0, -24.0), Vector2(-42.0, -24.0), Vector2(42.0, 18.0), Vector2(-42.0, 18.0)],
+	5: [Vector2(46.0, -14.0), Vector2(-46.0, -14.0), Vector2(44.0, 20.0), Vector2(-44.0, 20.0), Vector2(0.0, -46.0)],
+	6: [Vector2(52.0, 2.0), Vector2(-52.0, 2.0), Vector2(38.0, -30.0), Vector2(-38.0, -30.0), Vector2(38.0, 28.0), Vector2(-38.0, 28.0)]
 }
 
 func _ready() -> void:
@@ -59,6 +57,11 @@ func _ready() -> void:
 	_ensure_melee_hitbox_nodes()
 	_refresh_orbit_slot_from_siblings()
 	position = _get_orbit_slot_offset(_orbit_slot_index, _orbit_total_slots)
+
+	var aim_node: Node2D = sprite if (_use_custom_sprite and sprite != null) else watergun
+	if aim_node != null:
+		aim_node.rotation = 0.0
+		_apply_flip_for_angle(aim_node, 0.0)
 
 	if timer != null:
 		if not timer.timeout.is_connected(_on_timer_timeout):
@@ -107,37 +110,47 @@ func set_orbit_slot(slot_index: int, total_slots: int) -> void:
 	_orbit_bob_phase = float(_orbit_slot_index) * 1.15
 
 func _refresh_orbit_slot_from_siblings() -> void:
-	var parent_node := get_parent()
-	if parent_node == null:
+	var slot_node := get_parent()
+	if slot_node == null:
 		return
 
+	var slots_root := slot_node.get_parent()
+	if slots_root != null and slots_root.name == "WeaponSlots":
+		var active_weapons: Array[Node] = []
+		for s_child in slots_root.get_children():
+			for w_child in s_child.get_children():
+				if is_instance_valid(w_child) and not w_child.is_queued_for_deletion():
+					if w_child.is_in_group("player_weapons") or w_child.has_method("setup_weapon"):
+						active_weapons.append(w_child)
+		var total := active_weapons.size()
+		if total > 0:
+			for i in range(total):
+				if active_weapons[i] == self:
+					set_orbit_slot(i, total)
+					return
+
 	var sibling_weapons: Array[Node] = []
-	for child in parent_node.get_children():
+	for child in slot_node.get_children():
 		if is_instance_valid(child) and not child.is_queued_for_deletion():
 			if child.is_in_group("player_weapons") or child.has_method("setup_weapon"):
 				sibling_weapons.append(child)
 
-	var total := sibling_weapons.size()
-	if total <= 0:
-		return
-
-	for i in range(total):
-		if sibling_weapons[i] == self:
-			set_orbit_slot(i, total)
-			break
+	var sib_total := sibling_weapons.size()
+	if sib_total > 0:
+		for i in range(sib_total):
+			if sibling_weapons[i] == self:
+				set_orbit_slot(i, sib_total)
+				break
 
 func _get_orbit_slot_offset(slot_idx: int, total: int) -> Vector2:
 	var clamped_total := clampi(total, 1, 6)
 	if total <= 6 and ORBIT_SLOTS_BY_COUNT.has(clamped_total):
 		var presets: Array = ORBIT_SLOTS_BY_COUNT[clamped_total]
 		var base_pt: Vector2 = presets[slot_idx % presets.size()]
-		return Vector2(
-			base_pt.x * (orbit_radius_x / 52.0),
-			base_pt.y * (orbit_radius_y / 34.0) + (orbit_vertical_offset + 2.0)
-		)
+		return Vector2(base_pt.x, base_pt.y + orbit_vertical_offset)
 
 	var angle := (TAU / float(maxi(1, total))) * float(slot_idx)
-	return Vector2(cos(angle) * orbit_radius_x, sin(angle) * orbit_radius_y + orbit_vertical_offset)
+	return Vector2(cos(angle) * 46.0, sin(angle) * 32.0 + orbit_vertical_offset)
 
 func setup_weapon(data: Dictionary) -> void:
 	weapon_data = data.duplicate(true)
@@ -212,6 +225,13 @@ func setup_weapon(data: Dictionary) -> void:
 			sprite.visible = false
 
 	_refresh_orbit_slot_from_siblings()
+	position = _get_orbit_slot_offset(_orbit_slot_index, _orbit_total_slots)
+
+	var aim_node: Node2D = sprite if (_use_custom_sprite and sprite != null) else watergun
+	if aim_node != null:
+		aim_node.rotation = 0.0
+		_apply_flip_for_angle(aim_node, 0.0)
+
 	_apply_attack_speed_to_timer()
 
 func set_fire_interval(new_interval: float) -> void:
@@ -321,12 +341,11 @@ func _physics_process(delta: float) -> void:
 		_last_target_id = -1
 		_orient_idle_for_slot(target_anchor)
 
-func _orient_idle_for_slot(slot_offset: Vector2) -> void:
+func _orient_idle_for_slot(_slot_offset: Vector2) -> void:
 	var aim_node: Node2D = sprite if (_use_custom_sprite and sprite != null) else watergun
 	if aim_node == null:
 		return
-	var idle_angle := 0.0 if slot_offset.x >= -1.0 else PI
-	aim_node.rotation = lerp_angle(aim_node.rotation, idle_angle, 0.2)
+	aim_node.rotation = lerp_angle(aim_node.rotation, 0.0, 0.2)
 	_apply_flip_for_angle(aim_node, aim_node.rotation)
 
 func _on_timer_timeout() -> void:
@@ -610,8 +629,14 @@ func _damage_enemy(enemy: Node2D, dmg: float, is_crit: bool = false) -> void:
 		if enemy.hp <= 0.0 and enemy.has_method("die"):
 			enemy.die()
 
-	if _player != null and is_instance_valid(_player) and _player.has_method("on_enemy_hit"):
-		_player.on_enemy_hit()
+	if _player != null and is_instance_valid(_player):
+		if _player.has_method("on_enemy_hit"):
+			_player.on_enemy_hit()
+		if _player.has_method("shake_camera"):
+			if is_crit:
+				_player.shake_camera(2.8, 0.08)
+			elif weapon_type == "melee" and melee_style == "sweep":
+				_player.shake_camera(3.2, 0.09)
 
 	if not is_instance_valid(enemy):
 		return

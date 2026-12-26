@@ -23,6 +23,7 @@ extends Resource
 @export_group("Visuals & Scene")
 @export var weapon_scene: PackedScene = preload("res://scenes/weapon.tscn")
 @export var texture: Texture2D
+@export var icon: Texture2D
 @export var sprite_size: float = 74.0
 @export var use_watergun_node: bool = false
 @export var throw_weapon_sprite: bool = false
@@ -54,6 +55,7 @@ func to_dict() -> Dictionary:
 		"melee_thrust_multiplier": melee_thrust_multiplier,
 		"weapon_scene": weapon_scene,
 		"texture": texture,
+		"icon": icon if icon != null else texture,
 		"sprite_size": sprite_size,
 		"use_watergun_node": use_watergun_node,
 		"throw_weapon_sprite": throw_weapon_sprite,

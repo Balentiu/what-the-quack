@@ -8,6 +8,17 @@ extends Node2D
 @export var knockback_friction: float = 900.0
 @export var enemy_scale: float = 1.45
 
+@export_group("Wave Scaling")
+@export var hp_growth_per_wave: float = 0.22
+@export var damage_growth_per_wave: float = 0.12
+@export var speed_growth_per_wave: float = 0.08
+@export var max_speed_multiplier: float = 2.35
+
+@export_group("Horde Separation & Juice")
+@export var separation_radius: float = 44.0
+@export var separation_force: float = 175.0
+@export var hit_squash_enabled: bool = true
+
 @export_group("Drops")
 @export var coin_scene: PackedScene = preload("res://scenes/coin.tscn")
 @export_range(0.0, 1.0) var coin_drop_chance: float = 0.72
@@ -25,6 +36,8 @@ var _player: Node2D = null
 var _contact_timer: float = 0.0
 var _is_dead: bool = false
 var _sprite: Node2D = null
+var _base_sprite_scale: Vector2 = Vector2.ONE
+var _hit_scale_tween: Tween = null
 
 static var _cached_blood_scene: PackedScene = null
 static var _searched_blood_scene: bool = false
@@ -32,18 +45,49 @@ static var _searched_blood_scene: bool = false
 func _ready() -> void:
 	add_to_group("enemies")
 	hp = max_hp
+	_contact_timer = 0.35
 	if scale.is_equal_approx(Vector2.ONE) and not is_equal_approx(enemy_scale, 1.0):
 		scale = Vector2(enemy_scale, enemy_scale)
+
+	var self_node: Node = self
+	if self_node is CharacterBody2D:
+		(self_node as CharacterBody2D).motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
+
 	_sprite = _find_visual_node(self)
+	if _sprite != null:
+		_base_sprite_scale = _sprite.scale
+
 	_resolve_blood_scene()
 	_resolve_player()
-	
+	_apply_spawn_grace()
+
+func _apply_spawn_grace() -> void:
+	modulate.a = 0.35
+	var fade_tw := create_tween()
+	fade_tw.tween_property(self, "modulate:a", 1.0, 0.28)
+
+	var self_node: Node = self
+	if self_node is PhysicsBody2D and _player is PhysicsBody2D:
+		var enemy_body := self_node as PhysicsBody2D
+		var player_body := _player as PhysicsBody2D
+		enemy_body.add_collision_exception_with(player_body)
+		var grace_tw := create_tween()
+		grace_tw.tween_interval(0.32)
+		grace_tw.tween_callback(_restore_player_collision)
+		
+func _restore_player_collision() -> void:
+	var self_node: Node = self
+	if self_node is PhysicsBody2D and _player != null and is_instance_valid(_player) and _player is PhysicsBody2D:
+		(self_node as PhysicsBody2D).remove_collision_exception_with(_player as PhysicsBody2D)
+
 func apply_wave_scaling(wave: int) -> void:
 	var w := maxi(1, wave)
-	max_hp = round(max_hp * (1.0 + float(w - 1) * 0.22))
+	max_hp = round(max_hp * (1.0 + float(w - 1) * hp_growth_per_wave))
 	hp = max_hp
-	contact_damage = round(contact_damage * (1.0 + float(w - 1) * 0.12))
-	move_speed = move_speed * minf(1.45, 1.0 + float(w - 1) * 0.03)
+	contact_damage = round(contact_damage * (1.0 + float(w - 1) * damage_growth_per_wave))
+	var wave_speed_mult := minf(max_speed_multiplier, 1.0 + float(w - 1) * speed_growth_per_wave)
+	var individual_variance := randf_range(0.93, 1.07)
+	move_speed = move_speed * wave_speed_mult * individual_variance
 
 func _resolve_blood_scene() -> void:
 	if blood_scene != null:
@@ -85,6 +129,30 @@ func _resolve_player() -> void:
 	if get_tree() != null:
 		_player = get_tree().get_first_node_in_group("player") as Node2D
 
+func _compute_separation_velocity() -> Vector2:
+	if separation_radius <= 1.0 or separation_force <= 0.0 or get_tree() == null:
+		return Vector2.ZERO
+
+	var push := Vector2.ZERO
+	var rad_sq := separation_radius * separation_radius
+	var neighbors_checked := 0
+
+	for other in get_tree().get_nodes_in_group("enemies"):
+		if other == self or not is_instance_valid(other) or not (other is Node2D):
+			continue
+		var diff := global_position - (other as Node2D).global_position
+		var dist_sq := diff.length_squared()
+		if dist_sq < rad_sq:
+			var dist := sqrt(dist_sq)
+			var away := (diff / dist) if dist > 0.05 else Vector2.from_angle(randf() * TAU)
+			var strength := 1.0 - (dist / separation_radius)
+			push += away * (strength * separation_force)
+			neighbors_checked += 1
+			if neighbors_checked >= 10:
+				break
+
+	return push
+
 func _physics_process(delta: float) -> void:
 	if _is_dead:
 		return
@@ -102,8 +170,9 @@ func _physics_process(delta: float) -> void:
 			chase_vel = dir * move_speed
 			_update_facing(dir.x)
 
+	var sep_vel := _compute_separation_velocity()
 	knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, knockback_friction * delta)
-	var total_vel := chase_vel + knockback_velocity
+	var total_vel := chase_vel + sep_vel + knockback_velocity
 
 	var hit_player_physically := false
 	var self_node: Node = self
@@ -190,8 +259,11 @@ func take_damage(amount: float, knockback_dir: Vector2 = Vector2.ZERO, is_crit: 
 func _spawn_damage_popup(amount: float, is_crit: bool) -> void:
 	if get_tree() == null or get_tree().current_scene == null:
 		return
+	if not is_crit and get_tree().get_nodes_in_group("damage_popups").size() >= 35:
+		return
 
 	var lbl := Label.new()
+	lbl.add_to_group("damage_popups")
 	lbl.text = str(int(round(amount)))
 	lbl.z_index = 100
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -231,6 +303,13 @@ func _flash_hit() -> void:
 	_sprite.modulate = Color(1.0, 0.25, 0.25, 1.0)
 	var tw := create_tween()
 	tw.tween_property(_sprite, "modulate", Color.WHITE, 0.12)
+
+	if hit_squash_enabled:
+		if _hit_scale_tween != null and _hit_scale_tween.is_valid():
+			_hit_scale_tween.kill()
+		_sprite.scale = Vector2(_base_sprite_scale.x * 1.24, _base_sprite_scale.y * 0.78)
+		_hit_scale_tween = create_tween()
+		_hit_scale_tween.tween_property(_sprite, "scale", _base_sprite_scale, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func die_without_loot() -> void:
 	if _is_dead:

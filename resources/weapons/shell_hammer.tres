@@ -6,8 +6,8 @@
 
 [resource]
 script = ExtResource("1_wy0ty")
-id = "sheel_hammer"
-weapon_name = "Sheel Hammer"
+id = "shell_hammer"
+weapon_name = "Shell Hammer"
 weapon_type = "melee"
 melee_style = "sweep"
 role_label = "MELEE"

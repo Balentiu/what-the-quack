@@ -2,6 +2,10 @@ extends CanvasLayer
 
 signal starter_weapon_chosen(weapon_data: Dictionary)
 
+@export_dir var weapons_dir: String = "res://resources/weapons"
+@export var weapon_resources: Array[WeaponData] = []
+@export var starter_weapon_ids: Array[String] = ["watergun", "reed_stick", "shell_hammer", "pond_harpoon"]
+
 var title_label: Label = null
 var subtitle_label: Label = null
 var choices_hbox: HBoxContainer = null
@@ -9,7 +13,54 @@ var choices_hbox: HBoxContainer = null
 var _player: Node = null
 var _choices: Array[Dictionary] = []
 
+func _load_starter_options_from_resources() -> Array[Dictionary]:
+	var loaded: Array[Resource] = []
+	for entry in weapon_resources:
+		if entry is Resource:
+			loaded.append(entry)
+
+	if not weapons_dir.is_empty() and DirAccess.dir_exists_absolute(weapons_dir):
+		var dir := DirAccess.open(weapons_dir)
+		if dir != null:
+			dir.list_dir_begin()
+			var file_name := dir.get_next()
+			while file_name != "":
+				if not dir.current_is_dir():
+					var clean_name := file_name.trim_suffix(".remap")
+					if clean_name.ends_with(".tres") or clean_name.ends_with(".res"):
+						var res := load(weapons_dir.path_join(clean_name))
+						if res is Resource:
+							loaded.append(res)
+				file_name = dir.get_next()
+			dir.list_dir_end()
+
+	var by_id: Dictionary = {}
+	var all_weapons: Array[Dictionary] = []
+	for res in loaded:
+		if res is WeaponData:
+			var d := (res as WeaponData).to_dict()
+			if "icon" in res and res.icon != null:
+				d["icon"] = res.icon
+			var wid := str(d.get("id", "")).strip_edges()
+			if wid != "" and not by_id.has(wid):
+				by_id[wid] = d
+				all_weapons.append(d)
+
+	if all_weapons.is_empty():
+		return []
+
+	var ordered: Array[Dictionary] = []
+	for wanted_id in starter_weapon_ids:
+		if by_id.has(wanted_id):
+			ordered.append((by_id[wanted_id] as Dictionary).duplicate(true))
+
+	return ordered if not ordered.is_empty() else all_weapons
+
 func _get_default_starter_options() -> Array[Dictionary]:
+	var from_res := _load_starter_options_from_resources()
+	if not from_res.is_empty():
+		return from_res
+
 	var weapon_scene_res: PackedScene = null
 	if ResourceLoader.exists("res://scenes/weapon.tscn"):
 		weapon_scene_res = load("res://scenes/weapon.tscn") as PackedScene
@@ -221,8 +272,14 @@ func _rebuild_buttons() -> void:
 		card.size_flags_vertical = Control.SIZE_FILL
 		card.add_theme_constant_override("separation", 6)
 
+		var role_txt := str(opt.get("role_label", "")).strip_edges()
+		if role_txt == "":
+			var w_type := str(opt.get("weapon_type", "WEAPON")).to_upper()
+			var m_style := str(opt.get("melee_style", "")).to_upper()
+			role_txt = ("%s • %s" % [w_type, m_style]) if (w_type == "MELEE" and m_style != "") else w_type
+
 		var role_lbl := Label.new()
-		role_lbl.text = str(opt.get("role_label", str(opt.get("weapon_type", "WEAPON")).to_upper()))
+		role_lbl.text = role_txt
 		role_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		role_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		role_lbl.custom_minimum_size = Vector2(0, 22)
@@ -237,7 +294,9 @@ func _rebuild_buttons() -> void:
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 		var w_name: String = str(opt.get("name", "Weapon"))
-		var tex = opt.get("texture", null)
+		var tex = opt.get("icon", null)
+		if not (tex is Texture2D):
+			tex = opt.get("texture", null)
 		if tex is Texture2D:
 			var icon_rect := TextureRect.new()
 			icon_rect.texture = tex

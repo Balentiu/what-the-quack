@@ -42,6 +42,9 @@ var _bottom_items_header: Label = null
 var _filter_bar: HBoxContainer = null
 var _custom_go_button: Button = null
 
+var _inspect_backdrop: ColorRect = null
+var _inspect_popup: PanelContainer = null
+
 var _cached_weapon_catalog: Array[Dictionary] = []
 var _cached_item_catalog: Array[Dictionary] = []
 var _stat_icon_textures: Dictionary = {}
@@ -54,6 +57,7 @@ const RARITY_ORDER: Array[String] = ["common", "uncommon", "rare", "legendary"]
 const RARITY_CONFIG: Dictionary = {
 	"common": {
 		"label": "Common",
+		"roman": "I",
 		"tier": 1,
 		"border": Color(0.58, 0.62, 0.68, 1.0),
 		"bg": Color(0.13, 0.14, 0.17, 0.96),
@@ -63,29 +67,32 @@ const RARITY_CONFIG: Dictionary = {
 	},
 	"uncommon": {
 		"label": "Uncommon",
+		"roman": "II",
 		"tier": 2,
 		"border": Color(0.28, 0.84, 0.44, 1.0),
 		"bg": Color(0.11, 0.18, 0.14, 0.96),
 		"text": Color(0.36, 0.92, 0.52, 1.0),
-		"stat_mult": 1.50, # <-- era 1.35
+		"stat_mult": 1.50,
 		"cost_mult": 1.55
 	},
 	"rare": {
 		"label": "Rare",
+		"roman": "III",
 		"tier": 3,
 		"border": Color(0.26, 0.62, 0.98, 1.0),
 		"bg": Color(0.11, 0.15, 0.22, 0.96),
 		"text": Color(0.42, 0.74, 1.0, 1.0),
-		"stat_mult": 2.05, # <-- era 1.75
+		"stat_mult": 2.05,
 		"cost_mult": 2.25
 	},
 	"legendary": {
 		"label": "Legendary",
+		"roman": "IV",
 		"tier": 4,
 		"border": Color(0.96, 0.34, 0.28, 1.0),
 		"bg": Color(0.21, 0.11, 0.12, 0.96),
 		"text": Color(1.0, 0.46, 0.38, 1.0),
-		"stat_mult": 2.85, # <-- era 2.35
+		"stat_mult": 2.85,
 		"cost_mult": 3.30
 	}
 }
@@ -166,6 +173,8 @@ func reload_catalogs() -> void:
 	for res in _collect_resources_from_dir(weapons_dir, weapon_resources):
 		if res is WeaponData:
 			var d := (res as WeaponData).to_dict()
+			if "icon" in res and res.icon != null:
+				d["icon"] = res.icon
 			var wid := str(d.get("id", ""))
 			if wid != "" and not seen_weapon_ids.has(wid):
 				seen_weapon_ids[wid] = true
@@ -178,6 +187,12 @@ func reload_catalogs() -> void:
 	for res in _collect_resources_from_dir(items_dir, item_resources):
 		if res is ItemData:
 			var d := (res as ItemData).to_dict()
+			if "icon" in res and res.icon != null:
+				d["icon"] = res.icon
+			if "wearable_slot" in res:
+				d["wearable_slot"] = res.wearable_slot
+			if "wearable_texture" in res and res.wearable_texture != null:
+				d["wearable_texture"] = res.wearable_texture
 			var iid := str(d.get("id", ""))
 			if iid != "" and not seen_item_ids.has(iid):
 				seen_item_ids[iid] = true
@@ -223,6 +238,19 @@ func _get_item_catalog() -> Array[Dictionary]:
 		reload_catalogs()
 	return _cached_item_catalog
 
+func _get_ui_icon(data: Dictionary) -> Texture2D:
+	var ui_tex = data.get("icon", null)
+	if ui_tex is Texture2D:
+		return ui_tex as Texture2D
+	var world_tex = data.get("texture", null)
+	if world_tex is Texture2D:
+		return world_tex as Texture2D
+	return null
+
+func _sync_player_wearables() -> void:
+	if _player != null and is_instance_valid(_player) and _player.has_method("sync_wearables"):
+		_player.sync_wearables(_owned_items)
+
 func _build_fallback_weapon_catalog() -> Array[Dictionary]:
 	var weapon_scene_res: PackedScene = null
 	if ResourceLoader.exists("res://scenes/weapon.tscn"):
@@ -250,6 +278,7 @@ func _build_fallback_weapon_catalog() -> Array[Dictionary]:
 			"base_damage": 10.0,
 			"attack_cooldown": 0.62,
 			"attack_range": 420.0,
+			"knockback_force": 180.0,
 			"weapon_scene": weapon_scene_res,
 			"texture": watergun_tex,
 			"use_watergun_node": true,
@@ -307,6 +336,7 @@ func _build_fallback_weapon_catalog() -> Array[Dictionary]:
 			"attack_cooldown": 0.88,
 			"attack_range": 480.0,
 			"pierce_count": 2,
+			"knockback_force": 220.0,
 			"sprite_size": 74.0,
 			"throw_weapon_sprite": true,
 			"weapon_scene": weapon_scene_res,
@@ -434,6 +464,7 @@ func _ready() -> void:
 	reload_catalogs()
 	_load_stat_icons()
 	_ensure_layout()
+	_ensure_inspect_popup()
 
 	if reroll_button and not reroll_button.pressed.is_connected(_on_reroll_pressed):
 		reroll_button.pressed.connect(_on_reroll_pressed)
@@ -441,6 +472,13 @@ func _ready() -> void:
 		go_button.pressed.connect(_on_go_pressed)
 
 	_bind_nodes()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if _inspect_popup != null and _inspect_popup.visible and event.is_action_pressed("ui_cancel"):
+		_close_inspect_popup()
+		get_viewport().set_input_as_handled()
 
 func _make_card_style(bg_col: Color, border_col: Color, radius: int = 8, border_width: int = 2) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -694,6 +732,8 @@ func open_shop(wave_number: int = 1) -> void:
 	_current_wave = wave_number
 	_rerolls_used = 0
 	_ensure_layout()
+	_close_inspect_popup()
+	_sync_player_wearables()
 
 	if _slots.is_empty():
 		_roll_unlocked_slots(true)
@@ -879,8 +919,8 @@ func _refresh_offers() -> void:
 			var header_row := HBoxContainer.new()
 			header_row.add_theme_constant_override("separation", 10)
 
-			var tex = item.get("texture", null)
-			if tex is Texture2D:
+			var tex := _get_ui_icon(item)
+			if tex != null:
 				var icon_rect := TextureRect.new()
 				icon_rect.texture = tex
 				icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1017,41 +1057,59 @@ func _refresh_items_dock() -> void:
 		_bottom_items_header.text = "Items (%d)" % _owned_items.size()
 		_bottom_items_header.add_theme_font_size_override("font_size", 20)
 
-	for it in _owned_items:
+	for i in range(_owned_items.size()):
+		var it: Dictionary = _owned_items[i]
 		var r_key := str(it.get("rarity", "common")).to_lower()
 		var r_cfg: Dictionary = RARITY_CONFIG.get(r_key, RARITY_CONFIG["common"])
-		var box := PanelContainer.new()
-		box.custom_minimum_size = Vector2(80, 80)
-		box.add_theme_stylebox_override("panel", _make_card_style(r_cfg["bg"], r_cfg["border"], 6, 2))
-		box.tooltip_text = "%s (%s)" % [str(it.get("name", "Item")), str(r_cfg["label"])]
+		var merge_partner := _find_item_merge_partner_index(i)
+		var next_rar := _get_next_rarity(r_key)
 
-		var tex = it.get("texture", null)
-		if tex is Texture2D:
+		var item_btn := Button.new()
+		item_btn.custom_minimum_size = Vector2(80, 80)
+		item_btn.add_theme_stylebox_override("normal", _make_card_style(r_cfg["bg"], r_cfg["border"], 6, 2))
+		item_btn.add_theme_stylebox_override("hover", _make_card_style(r_cfg["bg"].lightened(0.08), r_cfg["border"], 6, 2))
+		item_btn.tooltip_text = "%s (%s) — Right-click for details" % [str(it.get("name", "Item")), str(r_cfg["label"])]
+
+		var tex := _get_ui_icon(it)
+		if tex != null:
+			var center_wrap := CenterContainer.new()
+			center_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			center_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var icon_rect := TextureRect.new()
 			icon_rect.texture = tex
 			icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon_rect.custom_minimum_size = Vector2(64, 64)
-			box.add_child(icon_rect)
+			icon_rect.custom_minimum_size = Vector2(60, 60)
+			icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			center_wrap.add_child(icon_rect)
+			item_btn.add_child(center_wrap)
 		else:
-			var lbl := Label.new()
-			lbl.text = str(it.get("name", "?")).left(2)
-			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			lbl.add_theme_font_size_override("font_size", 18)
-			box.add_child(lbl)
+			item_btn.text = str(it.get("name", "?")).left(3)
+			item_btn.add_theme_font_size_override("font_size", 16)
 
-		_bottom_items_hbox.add_child(box)
+		if merge_partner >= 0 and next_rar != "":
+			var merge_badge := Label.new()
+			merge_badge.text = "MERGE"
+			merge_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			merge_badge.add_theme_font_size_override("font_size", 10)
+			merge_badge.add_theme_color_override("font_color", Color(1.0, 0.92, 0.35, 1.0))
+			merge_badge.position = Vector2(5, 3)
+			item_btn.add_child(merge_badge)
 
-func _get_sell_refund(weapon_entry: Variant) -> int:
+		var idx: int = i
+		var captured_btn := item_btn
+		item_btn.gui_input.connect(func(ev: InputEvent): _on_item_slot_gui_input(ev, idx, captured_btn))
+		_bottom_items_hbox.add_child(item_btn)
+
+func _get_sell_refund(entry: Variant) -> int:
 	var base_val: int = 12
-	if typeof(weapon_entry) == TYPE_DICTIONARY:
-		var d: Dictionary = weapon_entry
+	if typeof(entry) == TYPE_DICTIONARY:
+		var d: Dictionary = entry
 		if d.has("cost"):
 			base_val = int(d["cost"])
 		elif d.has("base_cost"):
 			base_val = int(d["base_cost"])
-	return max(5, int(round(float(base_val) * sell_refund_ratio)))
+	return max(3, int(round(float(base_val) * sell_refund_ratio)))
 
 func _get_next_rarity(rarity_key: String) -> String:
 	var idx := RARITY_ORDER.find(rarity_key.to_lower())
@@ -1059,20 +1117,20 @@ func _get_next_rarity(rarity_key: String) -> String:
 		return RARITY_ORDER[idx + 1]
 	return ""
 
-func _get_weapon_match_key(weapon_entry: Variant) -> String:
-	if typeof(weapon_entry) == TYPE_DICTIONARY:
-		var d: Dictionary = weapon_entry
-		var w_id := str(d.get("id", "")).strip_edges().to_lower()
-		if w_id != "":
-			return w_id
+func _get_entry_match_key(entry: Variant) -> String:
+	if typeof(entry) == TYPE_DICTIONARY:
+		var d: Dictionary = entry
+		var e_id := str(d.get("id", "")).strip_edges().to_lower()
+		if e_id != "":
+			return e_id
 		return str(d.get("name", "")).strip_edges().to_lower()
-	elif weapon_entry != null and "weapon_name" in weapon_entry:
-		return str(weapon_entry.weapon_name).strip_edges().to_lower()
+	elif entry != null and "weapon_name" in entry:
+		return str(entry.weapon_name).strip_edges().to_lower()
 	return ""
 
-func _get_weapon_rarity_key(weapon_entry: Variant) -> String:
-	if typeof(weapon_entry) == TYPE_DICTIONARY:
-		return str(weapon_entry.get("rarity", "common")).to_lower()
+func _get_entry_rarity_key(entry: Variant) -> String:
+	if typeof(entry) == TYPE_DICTIONARY:
+		return str(entry.get("rarity", "common")).to_lower()
 	return "common"
 
 func _find_merge_partner_index(slot_index: int) -> int:
@@ -1083,8 +1141,8 @@ func _find_merge_partner_index(slot_index: int) -> int:
 		return -1
 
 	var target_w: Variant = equipped[slot_index]
-	var target_key := _get_weapon_match_key(target_w)
-	var target_rar := _get_weapon_rarity_key(target_w)
+	var target_key := _get_entry_match_key(target_w)
+	var target_rar := _get_entry_rarity_key(target_w)
 	if target_key == "" or _get_next_rarity(target_rar) == "":
 		return -1
 
@@ -1092,18 +1150,42 @@ func _find_merge_partner_index(slot_index: int) -> int:
 		if i == slot_index:
 			continue
 		var other_w: Variant = equipped[i]
-		if _get_weapon_match_key(other_w) == target_key and _get_weapon_rarity_key(other_w) == target_rar:
+		if _get_entry_match_key(other_w) == target_key and _get_entry_rarity_key(other_w) == target_rar:
+			return i
+	return -1
+
+func _find_item_merge_partner_index(item_index: int) -> int:
+	if item_index < 0 or item_index >= _owned_items.size():
+		return -1
+	var target_it: Dictionary = _owned_items[item_index]
+	var target_key := _get_entry_match_key(target_it)
+	var target_rar := _get_entry_rarity_key(target_it)
+	if target_key == "" or _get_next_rarity(target_rar) == "":
+		return -1
+
+	for i in range(_owned_items.size()):
+		if i == item_index:
+			continue
+		var other_it: Dictionary = _owned_items[i]
+		if _get_entry_match_key(other_it) == target_key and _get_entry_rarity_key(other_it) == target_rar:
 			return i
 	return -1
 
 func _find_catalog_weapon_template(weapon_entry: Variant) -> Dictionary:
-	var target_key := _get_weapon_match_key(weapon_entry)
+	var target_key := _get_entry_match_key(weapon_entry)
 	for tpl in _get_weapon_catalog():
-		if _get_weapon_match_key(tpl) == target_key:
+		if _get_entry_match_key(tpl) == target_key:
 			return tpl.duplicate(true)
 	if typeof(weapon_entry) == TYPE_DICTIONARY:
 		return (weapon_entry as Dictionary).duplicate(true)
 	return {}
+
+func _find_catalog_item_template(item_entry: Dictionary) -> Dictionary:
+	var target_key := _get_entry_match_key(item_entry)
+	for tpl in _get_item_catalog():
+		if _get_entry_match_key(tpl) == target_key:
+			return tpl.duplicate(true)
+	return item_entry.duplicate(true)
 
 func _merge_weapon_at_index(slot_index: int) -> bool:
 	if _player == null or not is_instance_valid(_player) or not ("equipped_weapons" in _player):
@@ -1117,7 +1199,8 @@ func _merge_weapon_at_index(slot_index: int) -> bool:
 		return false
 
 	var current_w: Variant = equipped[slot_index]
-	var current_rar := _get_weapon_rarity_key(current_w)
+	var partner_w: Variant = equipped[partner_idx]
+	var current_rar := _get_entry_rarity_key(current_w)
 	var next_rar := _get_next_rarity(current_rar)
 	if next_rar == "":
 		return false
@@ -1126,7 +1209,19 @@ func _merge_weapon_at_index(slot_index: int) -> bool:
 	if tpl.is_empty():
 		return false
 
+	if _player.has_method("modify_stat"):
+		for w_old in [current_w, partner_w]:
+			if typeof(w_old) == TYPE_DICTIONARY:
+				var old_mods: Dictionary = (w_old as Dictionary).get("stat_mods", {})
+				for sk in old_mods.keys():
+					_player.modify_stat(str(sk), -float(old_mods[sk]))
+
 	var upgraded := _apply_rarity_scaling(tpl, next_rar)
+
+	if _player.has_method("modify_stat"):
+		var new_mods: Dictionary = upgraded.get("stat_mods", {})
+		for sk in new_mods.keys():
+			_player.modify_stat(str(sk), float(new_mods[sk]))
 
 	var first_remove := maxi(slot_index, partner_idx)
 	var second_remove := mini(slot_index, partner_idx)
@@ -1141,7 +1236,46 @@ func _merge_weapon_at_index(slot_index: int) -> bool:
 	_refresh_all()
 	return true
 
-func _on_weapon_slot_gui_input(event: InputEvent, slot_index: int) -> void:
+func _merge_item_at_index(item_index: int) -> bool:
+	if _player == null or not is_instance_valid(_player):
+		return false
+	if item_index < 0 or item_index >= _owned_items.size():
+		return false
+
+	var partner_idx := _find_item_merge_partner_index(item_index)
+	if partner_idx < 0:
+		return false
+
+	var current_it: Dictionary = _owned_items[item_index]
+	var partner_it: Dictionary = _owned_items[partner_idx]
+	var current_rar := _get_entry_rarity_key(current_it)
+	var next_rar := _get_next_rarity(current_rar)
+	if next_rar == "":
+		return false
+
+	var tpl := _find_catalog_item_template(current_it)
+	var upgraded := _apply_rarity_scaling(tpl, next_rar)
+
+	if _player.has_method("modify_stat"):
+		for old_it in [current_it, partner_it]:
+			var old_mods: Dictionary = old_it.get("stat_mods", {})
+			for sk in old_mods.keys():
+				_player.modify_stat(str(sk), -float(old_mods[sk]))
+
+		var new_mods: Dictionary = upgraded.get("stat_mods", {})
+		for sk in new_mods.keys():
+			_player.modify_stat(str(sk), float(new_mods[sk]))
+
+	var first_remove := maxi(item_index, partner_idx)
+	var second_remove := mini(item_index, partner_idx)
+	_owned_items.remove_at(first_remove)
+	_owned_items[second_remove] = upgraded
+	_sync_player_wearables()
+
+	_refresh_all()
+	return true
+
+func _on_weapon_slot_gui_input(event: InputEvent, slot_index: int, anchor_ctrl: Control) -> void:
 	if not (event is InputEventMouseButton):
 		return
 	var mb := event as InputEventMouseButton
@@ -1149,9 +1283,17 @@ func _on_weapon_slot_gui_input(event: InputEvent, slot_index: int) -> void:
 		return
 
 	if mb.button_index == MOUSE_BUTTON_RIGHT:
-		_sell_weapon_at_index(slot_index)
-	elif mb.button_index == MOUSE_BUTTON_LEFT:
-		_merge_weapon_at_index(slot_index)
+		_open_inspect_popup("weapon", slot_index, anchor_ctrl)
+
+func _on_item_slot_gui_input(event: InputEvent, item_index: int, anchor_ctrl: Control) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if not mb.pressed:
+		return
+
+	if mb.button_index == MOUSE_BUTTON_RIGHT:
+		_open_inspect_popup("item", item_index, anchor_ctrl)
 
 func _sell_weapon_at_index(slot_index: int) -> void:
 	if _player == null or not is_instance_valid(_player):
@@ -1183,6 +1325,277 @@ func _sell_weapon_at_index(slot_index: int) -> void:
 
 	_refresh_all()
 
+func _sell_item_at_index(item_index: int) -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	if item_index < 0 or item_index >= _owned_items.size():
+		return
+
+	var removed_item: Dictionary = _owned_items[item_index]
+	var refund: int = _get_sell_refund(removed_item)
+
+	var mods: Dictionary = removed_item.get("stat_mods", {})
+	if _player.has_method("modify_stat"):
+		for stat_key in mods.keys():
+			_player.modify_stat(str(stat_key), -float(mods[stat_key]))
+
+	_owned_items.remove_at(item_index)
+	_sync_player_wearables()
+
+	if _player.has_method("gain_coins"):
+		_player.gain_coins(refund)
+	elif "coins" in _player:
+		_player.coins = int(_player.coins) + refund
+		if _player.has_signal("coins_changed"):
+			_player.coins_changed.emit(_player.coins)
+
+	_refresh_all()
+
+func _ensure_inspect_popup() -> void:
+	if _inspect_backdrop == null or not is_instance_valid(_inspect_backdrop):
+		_inspect_backdrop = ColorRect.new()
+		_inspect_backdrop.name = "InspectBackdrop"
+		_inspect_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_inspect_backdrop.color = Color(0.0, 0.0, 0.0, 0.25)
+		_inspect_backdrop.visible = false
+		_inspect_backdrop.z_index = 40
+		_inspect_backdrop.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+				_close_inspect_popup()
+		)
+		add_child(_inspect_backdrop)
+
+	if _inspect_popup == null or not is_instance_valid(_inspect_popup):
+		_inspect_popup = PanelContainer.new()
+		_inspect_popup.name = "InspectPopup"
+		_inspect_popup.visible = false
+		_inspect_popup.z_index = 41
+		_inspect_popup.custom_minimum_size = Vector2(310, 0)
+		add_child(_inspect_popup)
+
+func _close_inspect_popup() -> void:
+	if _inspect_popup != null and is_instance_valid(_inspect_popup):
+		_inspect_popup.visible = false
+	if _inspect_backdrop != null and is_instance_valid(_inspect_backdrop):
+		_inspect_backdrop.visible = false
+
+func _open_inspect_popup(kind: String, index: int, anchor_ctrl: Control) -> void:
+	_ensure_inspect_popup()
+
+	var entry: Dictionary = {}
+	var can_combine: bool = false
+	var next_rar: String = ""
+
+	if kind == "weapon":
+		if _player == null or not ("equipped_weapons" in _player):
+			return
+		var equipped: Array = _player.equipped_weapons
+		if index < 0 or index >= equipped.size():
+			return
+		var raw = equipped[index]
+		entry = raw if typeof(raw) == TYPE_DICTIONARY else {"name": str(raw)}
+		can_combine = _find_merge_partner_index(index) >= 0
+		next_rar = _get_next_rarity(_get_entry_rarity_key(entry))
+	else:
+		if index < 0 or index >= _owned_items.size():
+			return
+		entry = _owned_items[index]
+		can_combine = _find_item_merge_partner_index(index) >= 0
+		next_rar = _get_next_rarity(_get_entry_rarity_key(entry))
+
+	for child in _inspect_popup.get_children():
+		child.queue_free()
+
+	var r_key := _get_entry_rarity_key(entry)
+	var r_cfg: Dictionary = RARITY_CONFIG.get(r_key, RARITY_CONFIG["common"])
+	var border_col: Color = r_cfg.get("border", Color(0.32, 0.62, 0.92, 1.0))
+	var popup_bg := Color(0.08, 0.11, 0.15, 0.98)
+
+	var sb := _make_card_style(popup_bg, border_col, 10, 2)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 12
+	_inspect_popup.add_theme_stylebox_override("panel", sb)
+
+	var root_vbox := VBoxContainer.new()
+	root_vbox.add_theme_constant_override("separation", 10)
+	_inspect_popup.add_child(root_vbox)
+
+	var header_hbox := HBoxContainer.new()
+	header_hbox.add_theme_constant_override("separation", 12)
+	root_vbox.add_child(header_hbox)
+
+	var icon_box := PanelContainer.new()
+	icon_box.custom_minimum_size = Vector2(68, 68)
+	icon_box.add_theme_stylebox_override("panel", _make_card_style(r_cfg["bg"], border_col, 8, 2))
+	var tex := _get_ui_icon(entry)
+	if tex != null:
+		var icon_rect := TextureRect.new()
+		icon_rect.texture = tex
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.custom_minimum_size = Vector2(52, 52)
+		icon_box.add_child(icon_rect)
+	header_hbox.add_child(icon_box)
+
+	var title_vbox := VBoxContainer.new()
+	title_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_vbox.add_theme_constant_override("separation", 2)
+
+	var roman_str: String = str(r_cfg.get("roman", "I"))
+	var display_name: String = str(entry.get("name", "Unknown"))
+	if roman_str != "I":
+		display_name = "%s %s" % [display_name, roman_str]
+
+	var name_lbl := Label.new()
+	name_lbl.text = display_name
+	name_lbl.add_theme_font_size_override("font_size", 20)
+	name_lbl.add_theme_color_override("font_color", r_cfg["text"])
+	title_vbox.add_child(name_lbl)
+
+	var sub_lbl := Label.new()
+	var sub_kind := "Weapon" if kind == "weapon" else "Item"
+	var role_extra := str(entry.get("role_label", ""))
+	if role_extra != "":
+		sub_lbl.text = "%s • %s" % [str(r_cfg["label"]), role_extra.capitalize()]
+	else:
+		sub_lbl.text = "%s • %s" % [str(r_cfg["label"]), sub_kind]
+	sub_lbl.add_theme_font_size_override("font_size", 14)
+	sub_lbl.add_theme_color_override("font_color", Color(0.82, 0.78, 0.56, 1.0))
+	title_vbox.add_child(sub_lbl)
+
+	header_hbox.add_child(title_vbox)
+
+	var stats_vbox := VBoxContainer.new()
+	stats_vbox.add_theme_constant_override("separation", 4)
+	root_vbox.add_child(stats_vbox)
+
+	if kind == "weapon":
+		var base_dmg: float = float(entry.get("base_damage", 10.0))
+		var w_type: String = str(entry.get("weapon_type", "ranged")).to_lower()
+		var p_stats: Dictionary = _player.stats if (_player != null and "stats" in _player) else {}
+		var dmg_pct: float = float(p_stats.get("damage", 0.0))
+		var spec_bonus: float = float(p_stats.get("melee_damage" if w_type == "melee" else "ranged_damage", 0.0))
+		var eff_dmg: float = maxf(1.0, (base_dmg + spec_bonus) * maxf(0.1, 1.0 + dmg_pct / 100.0))
+
+		var crit_ch: float = clampf(float(p_stats.get("crit_chance", 0.0)), 0.0, 100.0)
+		var base_cd: float = float(entry.get("attack_cooldown", 0.6))
+		var atk_spd: float = float(p_stats.get("attack_speed", 0.0))
+		var eff_cd: float = maxf(0.05, base_cd / maxf(0.25, 1.0 + atk_spd / 100.0))
+
+		var base_rng: float = float(entry.get("attack_range", 250.0))
+		var eff_rng: float = maxf(60.0, base_rng + float(p_stats.get("range", 0.0)))
+		var kb_val: float = float(entry.get("knockback_force", 180.0))
+		var pierce_val: int = int(entry.get("pierce_count", 0))
+
+		_add_popup_stat_line(stats_vbox, "Damage:", "%s | %s" % [_format_num(eff_dmg), _format_num(base_dmg)],
+			Color(0.35, 0.90, 0.45, 1.0) if eff_dmg > base_dmg + 0.05 else Color(0.92, 0.94, 0.96, 1.0))
+		_add_popup_stat_line(stats_vbox, "Critical:", "x1.5 (%s%% chance)" % _format_num(crit_ch), Color(0.92, 0.94, 0.96, 1.0))
+		_add_popup_stat_line(stats_vbox, "Cooldown:", "%.2fs" % eff_cd,
+			Color(0.35, 0.90, 0.45, 1.0) if eff_cd < base_cd - 0.005 else Color(0.92, 0.94, 0.96, 1.0))
+		_add_popup_stat_line(stats_vbox, "Knockback:", _format_num(kb_val), Color(0.92, 0.94, 0.96, 1.0))
+		_add_popup_stat_line(stats_vbox, "Range:", "%s | %s (%s)" % [_format_num(eff_rng), _format_num(base_rng), w_type.capitalize()],
+			Color(0.35, 0.90, 0.45, 1.0) if eff_rng > base_rng + 0.5 else Color(0.92, 0.94, 0.96, 1.0))
+		if pierce_val > 0:
+			_add_popup_stat_line(stats_vbox, "Piercing:", "+%d" % pierce_val, Color(0.45, 0.82, 1.0, 1.0))
+
+	var mods: Dictionary = entry.get("stat_mods", {})
+	for stat_key in mods.keys():
+		var val: float = float(mods[stat_key])
+		var sign_str: String = "+" if val >= 0.0 else ""
+		var col := Color(0.35, 0.90, 0.45, 1.0) if val >= 0.0 else Color(0.95, 0.38, 0.38, 1.0)
+		_add_popup_stat_line(stats_vbox, "%s%s" % [sign_str, _format_num(val)], _format_stat_label(str(stat_key)), col, true)
+
+	var btns_vbox := VBoxContainer.new()
+	btns_vbox.add_theme_constant_override("separation", 6)
+	root_vbox.add_child(btns_vbox)
+
+	var combine_btn := Button.new()
+	combine_btn.custom_minimum_size = Vector2(0, 38)
+	combine_btn.add_theme_font_size_override("font_size", 17)
+	if can_combine and next_rar != "":
+		var next_lbl: String = str(RARITY_CONFIG.get(next_rar, {}).get("label", next_rar.capitalize()))
+		combine_btn.text = "Combine (→ %s)" % next_lbl
+		combine_btn.disabled = false
+	else:
+		combine_btn.text = "Combine"
+		combine_btn.disabled = true
+
+	var captured_kind := kind
+	var captured_idx := index
+	combine_btn.pressed.connect(func():
+		_close_inspect_popup()
+		if captured_kind == "weapon":
+			_merge_weapon_at_index(captured_idx)
+		else:
+			_merge_item_at_index(captured_idx)
+	)
+	btns_vbox.add_child(combine_btn)
+
+	var refund: int = _get_sell_refund(entry)
+	var sell_btn := Button.new()
+	sell_btn.custom_minimum_size = Vector2(0, 38)
+	sell_btn.add_theme_font_size_override("font_size", 17)
+	sell_btn.text = "Sell (+%d)" % refund
+	sell_btn.pressed.connect(func():
+		_close_inspect_popup()
+		if captured_kind == "weapon":
+			_sell_weapon_at_index(captured_idx)
+		else:
+			_sell_item_at_index(captured_idx)
+	)
+	btns_vbox.add_child(sell_btn)
+
+	var cancel_btn := Button.new()
+	cancel_btn.custom_minimum_size = Vector2(0, 38)
+	cancel_btn.add_theme_font_size_override("font_size", 17)
+	cancel_btn.text = "Cancel"
+	cancel_btn.pressed.connect(_close_inspect_popup)
+	btns_vbox.add_child(cancel_btn)
+
+	_inspect_backdrop.visible = true
+	_inspect_popup.visible = true
+	_inspect_popup.reset_size()
+	call_deferred("_position_inspect_popup", anchor_ctrl)
+
+func _add_popup_stat_line(parent: VBoxContainer, left_txt: String, right_txt: String, val_color: Color, swap_accent: bool = false) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+
+	var l1 := Label.new()
+	l1.text = left_txt
+	l1.add_theme_font_size_override("font_size", 15)
+	l1.add_theme_color_override("font_color", val_color if swap_accent else Color(0.84, 0.80, 0.62, 1.0))
+	row.add_child(l1)
+
+	var l2 := Label.new()
+	l2.text = right_txt
+	l2.add_theme_font_size_override("font_size", 15)
+	l2.add_theme_color_override("font_color", Color(0.92, 0.94, 0.96, 1.0) if swap_accent else val_color)
+	row.add_child(l2)
+
+	parent.add_child(row)
+
+func _position_inspect_popup(anchor_ctrl: Control) -> void:
+	if _inspect_popup == null or not is_instance_valid(_inspect_popup) or not _inspect_popup.visible:
+		return
+	var vp_size := get_viewport().get_visible_rect().size
+	var pop_size := _inspect_popup.size
+	if pop_size.x < 10.0:
+		pop_size = _inspect_popup.get_combined_minimum_size()
+
+	var target_pos := (vp_size - pop_size) * 0.5
+	if anchor_ctrl != null and is_instance_valid(anchor_ctrl):
+		var rect := anchor_ctrl.get_global_rect()
+		target_pos.x = rect.position.x + (rect.size.x - pop_size.x) * 0.5
+		target_pos.y = rect.position.y - pop_size.y - 10.0
+
+	target_pos.x = clampf(target_pos.x, 16.0, maxf(16.0, vp_size.x - pop_size.x - 16.0))
+	target_pos.y = clampf(target_pos.y, 16.0, maxf(16.0, vp_size.y - pop_size.y - 16.0))
+	_inspect_popup.position = target_pos
+
 func _refresh_weapons() -> void:
 	if weapons_hbox == null:
 		return
@@ -1208,13 +1621,12 @@ func _refresh_weapons() -> void:
 		if i < equipped.size():
 			slot_btn.disabled = false
 			var w = equipped[i]
-			var refund := _get_sell_refund(w)
 			var w_name: String = "Weapon %d" % (i + 1)
-			var r_key: String = _get_weapon_rarity_key(w)
-			var tex: Variant = null
+			var r_key: String = _get_entry_rarity_key(w)
+			var tex: Texture2D = null
 			if typeof(w) == TYPE_DICTIONARY:
 				w_name = str(w.get("name", "Weapon"))
-				tex = w.get("texture", null)
+				tex = _get_ui_icon(w)
 			elif w != null and "weapon_name" in w:
 				w_name = str(w.weapon_name)
 
@@ -1224,14 +1636,9 @@ func _refresh_weapons() -> void:
 
 			slot_btn.add_theme_stylebox_override("normal", _make_card_style(r_cfg["bg"], r_cfg["border"], 6, 2))
 			slot_btn.add_theme_stylebox_override("hover", _make_card_style(r_cfg["bg"].lightened(0.08), r_cfg["border"], 6, 2))
+			slot_btn.tooltip_text = "%s (%s) — Right-click for options" % [w_name, str(r_cfg["label"])]
 
-			if merge_partner >= 0 and next_rar != "":
-				var next_label: String = str(RARITY_CONFIG.get(next_rar, {}).get("label", next_rar.capitalize()))
-				slot_btn.tooltip_text = "%s (%s) — Left-click to MERGE into %s | Right-click to sell (+%d)" % [w_name, str(r_cfg["label"]), next_label, refund]
-			else:
-				slot_btn.tooltip_text = "%s (%s) — Right-click to sell (+%d)" % [w_name, str(r_cfg["label"]), refund]
-
-			if tex is Texture2D:
+			if tex != null:
 				var center_wrap := CenterContainer.new()
 				center_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 				center_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1257,7 +1664,8 @@ func _refresh_weapons() -> void:
 				slot_btn.add_child(merge_badge)
 
 			var idx: int = i
-			slot_btn.gui_input.connect(func(ev: InputEvent): _on_weapon_slot_gui_input(ev, idx))
+			var captured_slot := slot_btn
+			slot_btn.gui_input.connect(func(ev: InputEvent): _on_weapon_slot_gui_input(ev, idx, captured_slot))
 		else:
 			slot_btn.disabled = true
 			slot_btn.text = ""
@@ -1375,6 +1783,7 @@ func _on_buy_slot(slot_index: int) -> void:
 		if _player.has_method("modify_stat"):
 			for stat_key in mods.keys():
 				_player.modify_stat(str(stat_key), float(mods[stat_key]))
+		_sync_player_wearables()
 
 	_slots[slot_index]["sold"] = true
 	_slots[slot_index]["locked"] = false
@@ -1383,6 +1792,7 @@ func _on_buy_slot(slot_index: int) -> void:
 func _on_reroll_pressed() -> void:
 	if _player == null or not is_instance_valid(_player):
 		return
+	_close_inspect_popup()
 	var r_cost: int = _get_reroll_cost()
 	if _player.has_method("spend_coins") and _player.spend_coins(r_cost):
 		_rerolls_used += 1
@@ -1394,6 +1804,7 @@ func _on_player_coins_changed(_new_coins: int) -> void:
 		_refresh_all()
 
 func _on_go_pressed() -> void:
+	_close_inspect_popup()
 	for i in range(_slots.size()):
 		if bool(_slots[i].get("sold", false)):
 			_slots[i] = _make_random_offer("" if _category_filter == "all" else _category_filter)

@@ -33,6 +33,10 @@ var stats: Dictionary = {
 }
 
 var _regen_timer: float = 0.0
+var _shake_tween: Tween = null
+var _wearable_slots: Dictionary = {}
+var _base_hat_tex: Texture2D = null
+var _base_acc_tex: Texture2D = null
 
 signal hp_changed(current: float, max_val: float)
 signal xp_changed(current_xp: int, xp_to_next: int, level: int)
@@ -63,6 +67,7 @@ var left_foot_start_x: float = 0.0
 var right_foot_start_x: float = 0.0
 
 func _ready() -> void:
+	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	stats["max_hp"] = max_hp
 	current_hp = max_hp
 	speed = base_speed
@@ -70,12 +75,49 @@ func _ready() -> void:
 		left_foot_start_x = left_foot.position.x
 	if right_foot:
 		right_foot_start_x = right_foot.position.x
+	_setup_wearable_slots()
 	add_to_group("player")
 	visuals.rotation = 0.0
 	hp_changed.emit(current_hp, max_hp)
 	xp_changed.emit(current_xp, xp_to_next_level, level)
 	coins_changed.emit(coins)
 	stats_changed.emit()
+
+func _setup_wearable_slots() -> void:
+	if visuals == null:
+		return
+
+	var back_slot := visuals.get_node_or_null("BackSlot") as Sprite2D
+	if back_slot == null:
+		back_slot = Sprite2D.new()
+		back_slot.name = "BackSlot"
+		visuals.add_child(back_slot)
+	visuals.move_child(back_slot, 0)
+
+	var front_slot_names := ["ShellSlot", "AccessorySlot", "EyesSlot", "HatSlot"]
+	for slot_node_name in front_slot_names:
+		var sp := visuals.get_node_or_null(slot_node_name) as Sprite2D
+		if sp == null:
+			sp = Sprite2D.new()
+			sp.name = slot_node_name
+			visuals.add_child(sp)
+		visuals.move_child(sp, visuals.get_child_count() - 1)
+
+	hat_slot = visuals.get_node_or_null("HatSlot") as Sprite2D
+	accessory_slot = visuals.get_node_or_null("AccessorySlot") as Sprite2D
+
+	if hat_slot != null and _base_hat_tex == null:
+		_base_hat_tex = hat_slot.texture
+	if accessory_slot != null and _base_acc_tex == null:
+		_base_acc_tex = accessory_slot.texture
+
+	_wearable_slots = {
+		"back": back_slot,
+		"shell": visuals.get_node_or_null("ShellSlot") as Sprite2D,
+		"accessory": accessory_slot,
+		"eyes": visuals.get_node_or_null("EyesSlot") as Sprite2D,
+		"hat": hat_slot
+	}
 
 func _physics_process(delta: float) -> void:
 	_process_hp_regen(delta)
@@ -132,10 +174,71 @@ func on_enemy_hit() -> void:
 		hp_changed.emit(current_hp, max_hp)
 
 func equip_cosmetics(skin_tex: Texture2D, hat_tex: Texture2D, acc_tex: Texture2D) -> void:
-	if skin_tex:
+	if _wearable_slots.is_empty():
+		_setup_wearable_slots()
+	if skin_tex and duck_body != null:
 		duck_body.texture = skin_tex
-	hat_slot.texture = hat_tex
-	accessory_slot.texture = acc_tex
+	_base_hat_tex = hat_tex
+	_base_acc_tex = acc_tex
+	if hat_slot != null:
+		hat_slot.texture = hat_tex
+	if accessory_slot != null:
+		accessory_slot.texture = acc_tex
+
+func equip_wearable(slot_name: String, tex: Texture2D) -> void:
+	if _wearable_slots.is_empty():
+		_setup_wearable_slots()
+	var key := slot_name.strip_edges().to_lower()
+	if _wearable_slots.has(key) and _wearable_slots[key] is Sprite2D:
+		(_wearable_slots[key] as Sprite2D).texture = tex
+
+func sync_wearables(owned_items: Array) -> void:
+	if _wearable_slots.is_empty():
+		_setup_wearable_slots()
+
+	for slot_key in _wearable_slots.keys():
+		var sp := _wearable_slots[slot_key] as Sprite2D
+		if sp == null:
+			continue
+		if slot_key == "hat":
+			sp.texture = _base_hat_tex
+		elif slot_key == "accessory":
+			sp.texture = _base_acc_tex
+		else:
+			sp.texture = null
+
+	for item in owned_items:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = item
+		var slot_key := str(d.get("wearable_slot", d.get("slot", ""))).strip_edges().to_lower()
+		if slot_key == "" or not _wearable_slots.has(slot_key):
+			continue
+		var tex = d.get("wearable_texture", d.get("texture", null))
+		if tex is Texture2D:
+			var target_sp := _wearable_slots[slot_key] as Sprite2D
+			if target_sp != null:
+				target_sp.texture = tex as Texture2D
+
+func shake_camera(intensity: float = 3.5, duration: float = 0.10) -> void:
+	if get_viewport() == null:
+		return
+	var cam := get_viewport().get_camera_2d()
+	if cam == null:
+		return
+
+	if _shake_tween != null and _shake_tween.is_valid():
+		_shake_tween.kill()
+
+	_shake_tween = create_tween()
+	_shake_tween.tween_method(func(weight: float):
+		if is_instance_valid(cam):
+			cam.offset = Vector2(randf_range(-intensity, intensity), randf_range(-intensity, intensity)) * weight
+	, 1.0, 0.0, duration)
+	_shake_tween.finished.connect(func():
+		if is_instance_valid(cam):
+			cam.offset = Vector2.ZERO
+	)
 
 func take_damage(amount: float) -> void:
 	if is_invulnerable or current_hp <= 0.0:
@@ -152,6 +255,7 @@ func take_damage(amount: float) -> void:
 	current_hp = max(current_hp - final_damage, 0.0)
 	hp_changed.emit(current_hp, max_hp)
 	is_invulnerable = true
+	shake_camera(5.0, 0.14)
 
 	modulate = Color(1.0, 0.4, 0.4, 1.0)
 	var flash_tween = create_tween()
@@ -232,6 +336,17 @@ func equip_weapon(weapon_data: Dictionary) -> bool:
 	weapons_changed.emit()
 	return true
 
+func unequip_weapon(slot_index: int) -> void:
+	if slot_index < 0 or slot_index >= equipped_weapons.size():
+		return
+	var removed: Dictionary = equipped_weapons[slot_index]
+	var mods: Dictionary = removed.get("stat_mods", {})
+	for stat_key in mods.keys():
+		modify_stat(str(stat_key), -float(mods[stat_key]))
+	equipped_weapons.remove_at(slot_index)
+	refresh_equipped_weapons()
+	weapons_changed.emit()
+
 func refresh_equipped_weapons() -> void:
 	if weapon_slots_root == null:
 		weapon_slots_root = get_node_or_null("WeaponSlots")
@@ -239,6 +354,8 @@ func refresh_equipped_weapons() -> void:
 		return
 
 	for slot_child in weapon_slots_root.get_children():
+		if slot_child is Node2D:
+			(slot_child as Node2D).position = Vector2.ZERO
 		for w_child in slot_child.get_children():
 			w_child.queue_free()
 	_spawned_weapon_nodes.clear()
@@ -276,3 +393,6 @@ func refresh_equipped_weapons() -> void:
 			w_instance.setup_weapon(w_data)
 		elif "weapon_data" in w_instance:
 			w_instance.weapon_data = w_data
+
+		if w_instance.has_method("set_orbit_slot"):
+			w_instance.set_orbit_slot(i, count)

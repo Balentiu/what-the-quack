@@ -5,6 +5,7 @@ extends Resource
 @export var item_name: String = "New Item"
 @export var base_cost: int = 12
 @export var texture: Texture2D
+@export var icon: Texture2D
 @export var stat_mods: Dictionary = {}
 @export var tags: Array[String] = []
 @export_multiline var description: String = ""
@@ -20,6 +21,7 @@ func to_dict() -> Dictionary:
 		"name": item_name,
 		"base_cost": base_cost,
 		"texture": texture,
+		"icon": icon if icon != null else texture,
 		"stat_mods": stat_mods.duplicate(true),
 		"tags": tags.duplicate(),
 		"description": description
